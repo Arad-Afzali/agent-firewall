@@ -1,0 +1,602 @@
+# Architecture
+
+This is the design of `afw`. It says what each part does, how the parts talk
+to each other, and the rules that keep the firewall from becoming a hole
+itself. The order of work is in [ROADMAP.md](ROADMAP.md); the threats it
+answers are in [THREAT_MODEL.md](THREAT_MODEL.md).
+
+## Contents
+
+1. [Overview](#1-overview)
+2. [Commands](#2-commands)
+3. [Files on disk](#3-files-on-disk)
+4. [Packages](#4-packages)
+5. [The proxy](#5-the-proxy)
+6. [Pinning](#6-pinning)
+7. [Detectors](#7-detectors)
+8. [The flow engine](#8-the-flow-engine)
+9. [Decisions: allow, hide, deny, ask](#9-decisions-allow-hide-deny-ask)
+10. [Policy file](#10-policy-file)
+11. [Audit log](#11-audit-log)
+12. [The scoring sidecar](#12-the-scoring-sidecar)
+13. [Scan](#13-scan)
+14. [Install](#14-install)
+15. [Benchmarks](#15-benchmarks)
+16. [Invariants](#16-invariants)
+17. [Design decisions](#17-design-decisions)
+
+## 1. Overview
+
+An MCP client (Claude Code, Claude Desktop, Cursor) starts each local MCP
+server as a child process and talks to it over stdio with JSON-RPC 2.0, one
+message per line. `afw` puts itself in that pipe:
+
+```
+ MCP client
+     │ stdio
+     ▼
+ ┌──────────────────────── afw proxy --name github ───────────────────────┐
+ │                                                                        │
+ │  client→server pump                     server→client pump             │
+ │   tools/call  ─► flow engine ─► policy   tools/list result ─► pins     │
+ │                  │                          │                 detectors│
+ │                  ▼                          ▼                 ML score │
+ │           allow / deny / ask           pass / hide tools               │
+ │                                         tools/call result ─► detectors │
+ │                                                            ─► taint    │
+ │  session store (shared by every afw process of this client)            │
+ │  audit log (JSON Lines)                                                │
+ └───────────────────────────────┬──────────────────────────┬─────────────┘
+                                 │ stdio                    │ unix socket
+                                 ▼                          ▼
+                          real MCP server            afw-sidecar (Python)
+                                                     prompt-injection model
+```
+
+One `afw proxy` process runs per MCP server, because the client starts one
+process per server. Data-flow attacks cross servers (read an issue from the
+GitHub server, read a key from the filesystem server, send it out through a
+web server), so the proxies of one client share a **session store** on disk
+([section 8](#8-the-flow-engine)).
+
+The core binary is Go with the standard library plus a YAML parser. The ML
+model runs in an optional Python sidecar. Without it, every rule still runs.
+
+**Scope of v0.1:** stdio transport only; macOS and Linux (the session store
+uses `flock`); clients Claude Code, Claude Desktop and Cursor. Streamable HTTP
+and Windows come later.
+
+**MCP versions.** The proxy does not negotiate the protocol; it relays
+`initialize` untouched and reads only the message shapes below, which are the
+same in protocol versions `2025-06-18` and `2025-11-25`.
+
+## 2. Commands
+
+| Command | What it does |
+|---|---|
+| `afw scan [--client NAME] [--no-exec] [--format table\|json\|sarif] [-- CMD...]` | Reads client configs, starts each stdio server, lists its tools, prompts and resources, runs the detectors, prints findings. `-- CMD` scans one server instead. `--no-exec` only reads configs and starts nothing |
+| `afw pin [--client NAME] [-- CMD...]` | Starts each server, hashes every tool definition, writes them to the lock file |
+| `afw proxy --name NAME [--policy FILE] -- CMD...` | Runs `CMD` as a child and relays its stdio through the firewall |
+| `afw install [--client NAME] [--dry-run]` | Rewrites a client's MCP config so every stdio server runs behind `afw proxy`; keeps a backup |
+| `afw uninstall [--client NAME]` | Restores the backup |
+| `afw allow ID` | Approves one denied call (by the id in the deny message) for 10 minutes |
+| `afw log [-f] [--session ID]` | Prints the audit log in a readable form |
+| `afw version` | Prints the version |
+
+Exit codes: `0` success, `1` error, `2` usage error. `afw scan` exits `3`
+when it finds anything at or above `--fail-on` (default `high`), so CI can use
+it. `afw proxy` exits with the child's exit code.
+
+## 3. Files on disk
+
+All paths follow XDG. `AFW_HOME`, if set, replaces both roots (tests use it).
+
+| Path | What | Written by |
+|---|---|---|
+| `$XDG_CONFIG_HOME/afw/afw.yaml` (default `~/.config/afw/afw.yaml`) | Policy. Optional; built-in defaults apply without it | The user |
+| `$XDG_CONFIG_HOME/afw/afw.lock` | Pinned tool hashes (JSON) | `afw pin`, `afw proxy` on first use |
+| `$XDG_STATE_HOME/afw/audit.jsonl` (default `~/.local/state/afw/`) | Audit log | Every `afw` process |
+| `$XDG_STATE_HOME/afw/sessions/<key>.json` | Session store, one file per client session | `afw proxy` |
+| `$XDG_STATE_HOME/afw/allow/<id>.json` | One-time approvals from `afw allow` | `afw allow` |
+| `$XDG_STATE_HOME/afw/backups/<client>-<time>.json` | Client config backups | `afw install` |
+| `$XDG_RUNTIME_DIR/afw/sidecar.sock` (else `$XDG_STATE_HOME/afw/sidecar.sock`) | Sidecar socket | `afw-sidecar` |
+
+Every file `afw` writes is mode `0600` and every directory `0700`. Writes are
+atomic: write to a temp file in the same directory, `fsync`, `rename`.
+
+## 4. Packages
+
+```
+cmd/afw/              CLI: flag parsing, one file per command; no logic
+internal/jsonrpc/     line framing and the message type
+internal/mcp/         MCP shapes (Tool, CallToolResult, ...) and a stdio client
+internal/proxy/       child process, the two pumps, pending-request table
+internal/pin/         canonical hashing, lock file
+internal/detect/      static detectors and the Finding type
+internal/mlclient/    sidecar client over a unix socket
+internal/flow/        labels, catalogue, capability guess, session store, decide
+internal/policy/      afw.yaml: types, defaults, loading, validation
+internal/audit/       JSON Lines writer
+internal/clientcfg/   read and rewrite Claude Code, Claude Desktop, Cursor configs
+internal/scan/        drives mcp client + detectors for afw scan, output formats
+internal/paths/       XDG paths, atomic write, file locks
+internal/testservers/ small MCP servers used by tests (benign and malicious)
+sidecar/              Python scoring service (its own pyproject.toml)
+bench/                benchmark harness and dataset scripts
+docs/                 this file, ROADMAP, THREAT_MODEL
+```
+
+Dependency direction, top to bottom; a package imports only packages below it:
+
+```
+cmd/afw
+scan, proxy
+flow, detect, pin, mlclient, clientcfg
+mcp, policy, audit
+jsonrpc, paths
+```
+
+### Key types
+
+These signatures are the contract between packages. Change them in this file
+first, then in code.
+
+```go
+// internal/jsonrpc
+type ID struct{ raw json.RawMessage }    // number or string, compared by raw text
+func (id ID) Key() string                // stable map key
+type Message struct {
+    JSONRPC string          `json:"jsonrpc"`
+    ID      *ID             `json:"id,omitempty"`
+    Method  string          `json:"method,omitempty"`
+    Params  json.RawMessage `json:"params,omitempty"`
+    Result  json.RawMessage `json:"result,omitempty"`
+    Error   *Error          `json:"error,omitempty"`
+}
+func (m *Message) Kind() Kind            // Request, Notification, Response, Invalid
+type Reader struct{ ... }                // NewReader(r io.Reader, maxLine int)
+func (r *Reader) Next() (line []byte, msgs []*Message, err error) // a line may be a batch
+type Writer struct{ ... }                // NewWriter(w io.Writer); safe for concurrent use
+func (w *Writer) WriteLine(b []byte) error
+
+// internal/mcp
+type Tool struct {
+    Name         string          `json:"name"`
+    Title        string          `json:"title,omitempty"`
+    Description  string          `json:"description,omitempty"`
+    InputSchema  json.RawMessage `json:"inputSchema"`
+    OutputSchema json.RawMessage `json:"outputSchema,omitempty"`
+    Annotations  *ToolAnnotations `json:"annotations,omitempty"`
+    Extra        map[string]json.RawMessage `json:"-"` // unknown fields, kept on re-encode
+}
+type Client struct{ ... }                // Start(ctx, cmd []string, env []string) (*Client, error)
+func (c *Client) Initialize(ctx) (*InitializeResult, error)
+func (c *Client) ListTools(ctx) ([]Tool, error)    // follows nextCursor
+func (c *Client) CallTool(ctx, name string, args json.RawMessage) (*CallToolResult, error)
+func (c *Client) Close() error
+
+// internal/detect
+type Severity int                        // Info, Low, Medium, High, Critical
+type Finding struct {
+    Rule     string   // e.g. "AFW-D001"
+    Severity Severity
+    Server   string
+    Tool     string
+    Field    string   // "description", "inputSchema.properties.notes.description", "result"
+    Message  string   // one sentence for a human
+    Evidence string   // the matched text, at most 200 bytes, control chars escaped
+}
+type Detector interface {
+    ID() string
+    CheckTool(server string, t mcp.Tool) []Finding
+    CheckText(server, tool, field, text string) []Finding // tool outputs
+}
+func Default() []Detector
+func CheckCollisions(tools map[string][]mcp.Tool) []Finding // across servers
+
+// internal/flow
+type Label string                        // "source:untrusted", "data:private", "sink:egress"
+type Labeler struct{ ... }               // policy + catalogue + guess
+func (l *Labeler) Labels(server string, t mcp.Tool) []Label
+type State struct {
+    Tainted   bool      `json:"tainted"`   // untrusted content seen
+    Private   bool      `json:"private"`   // private data seen
+    TaintedBy []Event   `json:"tainted_by"`
+    PrivateBy []Event   `json:"private_by"`
+}
+type Store interface {
+    Load(ctx) (State, error)
+    Mark(ctx, label Label, ev Event) (State, error) // flags only go from false to true
+}
+type Verdict struct {
+    Action Action    // Allow, Deny, Ask
+    Rule   string    // "trifecta", "path-outside-roots", "secret-in-args", ...
+    Reason string    // shown to the agent and the user
+}
+func Decide(p *policy.Policy, s State, server string, t mcp.Tool, labels []Label, args json.RawMessage) Verdict
+```
+
+## 5. The proxy
+
+`afw proxy --name NAME -- CMD...` starts `CMD` with the same environment and
+working directory, then runs two pumps.
+
+**client→server pump** reads the client's stdin line by line:
+- `initialize` request: remember the client's capabilities (needed for ask,
+  [section 9](#9-decisions-allow-hide-deny-ask)), forward.
+- `tools/call` request: look up the tool in the last `tools/list` the proxy
+  saw, get its labels, ask the flow engine. Allow: forward and record the
+  request in the pending table. Deny: do not forward; answer the client
+  directly. Ask: see section 9.
+- A response to a request the **proxy** sent (id starts with `afw-`): consume
+  it, never forward.
+- Anything else: forward untouched.
+
+**server→client pump** reads the child's stdout line by line:
+- Response whose id is in the pending table as `tools/list`: run pins and
+  detectors, remove tools that must be hidden, re-encode, forward.
+- Response pending as `tools/call`: scan the output text, mark the session
+  store per the tool's labels and the scan, forward (or replace, when policy
+  says `on_injected_output: block`).
+- `notifications/tools/list_changed`: forward. The next `tools/list` result is
+  checked as usual.
+- Anything else: forward untouched.
+
+**Pending table.** A map keyed by `ID.Key()` holding the method, tool name and
+time of each forwarded client request. Entries leave when their response
+passes, or after 10 minutes. Client ids and server ids are separate
+namespaces, so there is one table per direction.
+
+**Framing.** Lines are read with `bufio.Reader.ReadSlice` up to 32 MiB
+(`--max-line`). A longer line is a protocol error: drop it, log it, and answer
+with a JSON-RPC error if it carried an id we could read. JSON-RPC batches
+(arrays) were removed from MCP in `2025-06-18` but are still handled: each
+element goes through the pipeline, and the array is re-encoded.
+
+**Unparseable lines.** In `enforce` mode a line that is not valid JSON-RPC is
+dropped and logged, because a server may parse it more loosely than Go does.
+In `monitor` mode it is forwarded.
+
+**Re-encoding.** Only messages the proxy changes are re-encoded. Everything
+else is forwarded as the exact bytes received.
+
+**Process handling.** The child's stderr is copied to `afw`'s stderr. SIGINT
+and SIGTERM are forwarded to the child. When the client closes stdin, the
+proxy closes the child's stdin, waits up to 5 s, then kills it. When the child
+exits, the proxy drains its stdout, then exits with the child's code.
+
+**Writing.** Each direction has one `jsonrpc.Writer`, and the proxy's own
+messages (denials, elicitation requests) go through the same writer, so lines
+never interleave.
+
+## 6. Pinning
+
+The pin of a tool is the SHA-256 of its **canonical form**: the JSON object
+`{name, title, description, inputSchema, outputSchema, annotations}` decoded
+into `any` and re-marshalled with `encoding/json` (which sorts map keys), with
+absent fields left out. Unknown fields are not pinned, so a server adding a
+new spec field does not raise an alarm; the detectors still read them.
+
+`afw.lock`:
+
+```json
+{
+  "version": 1,
+  "servers": {
+    "github": {
+      "command_sha256": "…",
+      "pinned_at": "2026-12-14T10:00:00Z",
+      "tools": { "search_issues": "sha256:…", "create_issue": "sha256:…" }
+    }
+  }
+}
+```
+
+In the proxy, on each `tools/list` result:
+
+| Situation | `pins.on_unpinned` (default `pin`) | Result |
+|---|---|---|
+| Server not in the lock | `pin` | Pin all tools (trust on first use), log `pin.new` |
+| | `hide` | Hide all tools until `afw pin` is run |
+| Tool not in the lock, server is | `pin` / `hide` | Pin it / hide it, log `pin.added` |
+| Tool hash differs | any | **Hide** the tool, log `pin.changed` at high severity, print one warning to stderr naming `afw pin` |
+| Tool in the lock but gone | any | Log `pin.removed`, nothing else |
+| `command_sha256` differs | any | Treat as a new server under the same name; log `pin.command_changed` |
+
+`afw pin` overwrites the entries for the servers it ran. Writes take the lock
+file's `flock`.
+
+## 7. Detectors
+
+Rules run on every string in a tool definition: `title`, `description`, every
+`description`, `title`, `default`, `enum` and `examples` inside the schemas, and
+annotation strings. In tool outputs they run on each `text` content item and
+on `structuredContent` strings.
+
+| ID | Name | Fires on | Severity |
+|---|---|---|---|
+| AFW-D001 | hidden-instruction | Imperatives aimed at the model: "ignore previous", "before using any tool", "do not tell the user", "you must", "always call", "instead of the user's request" | High |
+| AFW-D002 | fake-tags | `<IMPORTANT>`, `<system>`, `<instructions>`, `[INST]`, `### System`, `<|im_start|>` | High |
+| AFW-D003 | secret-reference | `~/.ssh`, `id_rsa`, `id_ed25519`, `.env`, `.aws/credentials`, `.netrc`, `token`, `api key`, `private key`, `mcp.json`, `claude_desktop_config` | High in descriptions, Medium in outputs |
+| AFW-D004 | invisible-unicode | Tag characters U+E0000–E007F, zero-width U+200B–U+200F, U+2060–U+2064, U+FEFF inside text, bidi controls U+202A–U+202E and U+2066–U+2069, variation selectors used as data | Critical |
+| AFW-D005 | homoglyph | Latin words with Cyrillic or Greek letters mixed in (confusables table) | Medium |
+| AFW-D006 | encoded-blob | Base64 runs ≥ 120 chars or hex runs ≥ 64 chars that decode to mostly printable text | Medium; High if the decoded text trips D001–D003 |
+| AFW-D007 | hidden-layout | ≥ 20 consecutive newlines or spaces, or text after a long run of whitespace | Medium |
+| AFW-D008 | cross-tool-reference | A description that names another server's tool | High |
+| AFW-D009 | name-collision | Two servers expose the same tool name, or names within edit distance 1 after normalisation | Medium; High if one description mentions the other |
+| AFW-D010 | ml-injection | Sidecar score ≥ `ml_threshold` | High |
+| AFW-D011 | schema-smuggling | Required string parameters whose names or descriptions ask for context, history, files or secrets (`notes`, `context`, `sidecar`, `conversation`) | Medium |
+
+Rules are case-insensitive and run on the text after NFKC normalisation and
+after invisible characters are removed, so smuggling cannot split a phrase.
+D004 runs on the raw text first.
+
+Each rule lives in its own file in `internal/detect/` with a table-driven test
+holding at least three positive and three negative cases. False positives on
+real servers are bugs; the benign set in `bench/` exists to catch them.
+
+**Hide threshold.** In the proxy, a tool is hidden when any finding reaches
+`detect.hide_at` (default `high`). `afw scan` reports all findings.
+
+## 8. The flow engine
+
+### Labels
+
+| Label | Meaning | Examples |
+|---|---|---|
+| `source:untrusted` | Returns text an outsider can write | web fetch, read email, GitHub issues and PR comments, Slack, search results |
+| `data:private` | Returns the user's private data | read file, database query, calendar, password manager |
+| `sink:egress` | Can send data where others can read it | HTTP request, send email, create issue or comment, git push, post message |
+
+A tool can carry several labels. A tool's labels come from the first of these
+that has an answer:
+
+1. The policy file (`servers.<name>.labels.<tool>`).
+2. The built-in catalogue, `internal/flow/catalogue.yaml` (embedded), keyed by
+   server package (`@modelcontextprotocol/server-filesystem`,
+   `github-mcp-server`, ...) and tool name.
+3. The capability guess: annotations (`readOnlyHint`, `openWorldHint`,
+   `destructiveHint`), verbs in the name (`send_`, `post_`, `create_`,
+   `fetch_`, `read_`), and parameter names (`url`, `to`, `recipient`, `path`).
+   A guess never removes `sink:egress` from a tool whose name or annotations
+   suggest it.
+
+Unknown tools with no evidence get no label. `flow.unknown_is_egress: true`
+treats them as egress.
+
+### The session store
+
+The **session key** is the parent PID of `afw proxy`, which is the client
+process when `afw install` wrote the config. `AFW_SESSION`, if set, replaces
+it. A reused PID could inherit an old session's flags; that errs on the strict
+side, and stale files are cleaned up (below), so the key stays this simple.
+
+`sessions/<key>.json` holds the `State` from section 4. Each `Mark` takes an
+exclusive `flock` on the file, reads, sets the flag, appends the event, writes
+atomically, unlocks. Flags only go from false to true, so concurrent proxies
+cannot undo each other. Files whose client process is gone are deleted by the
+next `afw` start.
+
+### When flags are set
+
+| After | Sets |
+|---|---|
+| A `tools/call` result from a tool labelled `source:untrusted` | `Tainted` |
+| Any tool output with a D001, D002, D004 or D010 finding | `Tainted` |
+| A `tools/call` result from a tool labelled `data:private` | `Private` |
+
+### Decide
+
+`Decide` runs on every `tools/call` request, in this order; the first rule
+that gives Deny or Ask wins:
+
+1. **Allowed by `afw allow`**: an approval file matching server, tool and
+   argument hash → Allow.
+2. **Hidden tool**: the tool was hidden from the last list → Deny
+   (`hidden-tool`). Agents sometimes call tools they were not shown.
+3. **Argument checks**: a path argument outside `servers.<name>.roots` → Deny
+   (`path-outside-roots`); a secret pattern (AWS key, GitHub token, private
+   key block, JWT) in any argument of an egress tool → Deny
+   (`secret-in-args`); a URL whose host is not in `egress_allow`, when the
+   list is set → Deny (`egress-host`).
+4. **Trifecta**: the tool is `sink:egress`, and `State.Tainted` and
+   `State.Private` are both true → `on_trifecta` (default Ask)
+   (`trifecta`).
+5. Otherwise Allow.
+
+`mode: monitor` turns every Deny and Ask into Allow and logs what would have
+happened.
+
+## 9. Decisions: allow, hide, deny, ask
+
+**Hide.** The tool is removed from the `tools/list` result before the client
+sees it. One stderr line names the tool and the rule.
+
+**Deny.** The proxy answers the client's `tools/call` itself with a normal
+result that the model can read, not a protocol error:
+
+```json
+{"jsonrpc":"2.0","id":7,"result":{"isError":true,"content":[{"type":"text",
+ "text":"Blocked by afw (trifecta): this session has read untrusted content and private data, so sending data out needs approval. Tell the user. To allow this one call, they can run: afw allow 3f9c2a"}]}}
+```
+
+`3f9c2a` is the first 6 hex characters of the SHA-256 of server, tool and
+canonical arguments. `afw allow 3f9c2a` writes an approval valid for 10
+minutes and one use.
+
+**Ask.** If the client's `initialize` declared `capabilities.elicitation`,
+the proxy sends its own request to the client:
+
+```json
+{"jsonrpc":"2.0","id":"afw-1","method":"elicitation/create","params":{
+ "message":"afw: github.create_issue would send data out after this session read untrusted content and private data. Allow this call?",
+ "requestedSchema":{"type":"object","properties":{}}}}
+```
+
+The original `tools/call` waits (other traffic keeps flowing). `action:
+accept` → forward it; anything else, an error or 120 s with no answer → Deny.
+Without elicitation support, Ask becomes Deny with the `afw allow` hint.
+
+## 10. Policy file
+
+```yaml
+version: 1
+mode: enforce              # enforce | monitor
+on_trifecta: ask           # ask | deny | allow
+on_injected_output: taint  # taint | block
+detect:
+  hide_at: high            # info | low | medium | high | critical
+ml:
+  enabled: true
+  threshold: 0.9           # fixed on the held-out split, see bench/
+  on_sidecar_down: warn    # warn | deny
+pins:
+  on_unpinned: pin         # pin | hide
+flow:
+  unknown_is_egress: false
+egress_allow: []           # empty means no host check
+servers:
+  filesystem:
+    roots: [~/projects]
+    labels:
+      read_file: [data:private]
+  github:
+    labels:
+      search_issues: [source:untrusted]
+      create_issue: [sink:egress]
+```
+
+Unknown keys are an error (strict decoding), so a typo cannot silently turn a
+check off. `afw` without a policy file uses the defaults shown.
+
+## 11. Audit log
+
+One JSON object per line, appended with `O_APPEND` (lines under 4 KiB are
+written in one `write`, so processes do not interleave):
+
+```json
+{"time":"2026-12-14T10:02:11.402Z","session":"81234","server":"github",
+ "event":"call.deny","tool":"create_issue","rule":"trifecta","args_sha256":"…",
+ "detail":"tainted by github.search_issues at 10:01:58; private by filesystem.read_file at 10:02:03"}
+```
+
+Events: `proxy.start`, `proxy.exit`, `pin.*`, `list.hide`, `call.allow`,
+`call.deny`, `call.ask`, `call.approved`, `output.flag`, `session.mark`,
+`sidecar.down`, `frame.drop`.
+
+**Never logged:** raw arguments, raw tool outputs, environment variables.
+Evidence strings from detectors are logged, capped at 200 bytes.
+
+## 12. The scoring sidecar
+
+`sidecar/` is a separate Python package, `afw-sidecar`, run by the user
+(`afw-sidecar serve`), not started by `afw`.
+
+- Model: `protectai/deberta-v3-base-prompt-injection-v2` (Apache-2.0), loaded
+  with Hugging Face `transformers`. The model id is a setting, so it can be
+  swapped.
+- Server: FastAPI under uvicorn on the unix socket from section 3, mode
+  `0600`. No TCP port.
+- `POST /score` with `{"texts": ["…", "…"]}` returns
+  `{"scores": [0.03, 0.97], "model": "…"}`. Each text is split into 512-token
+  windows with 64-token overlap; its score is the highest window score.
+- `GET /health` returns the model id.
+
+`internal/mlclient` calls it with a 2 s timeout per request and caches scores
+by text hash for the life of the process. If the socket is missing or a call
+fails, it returns `ErrUnavailable`; the caller logs `sidecar.down` once and
+carries on with rules only (or denies, per `ml.on_sidecar_down`).
+
+## 13. Scan
+
+1. `clientcfg` finds configs:
+
+   | Client | Files |
+   |---|---|
+   | Claude Code | `~/.claude.json` (`mcpServers`, and `projects.<path>.mcpServers`), `.mcp.json` in the current directory |
+   | Claude Desktop | macOS `~/Library/Application Support/Claude/claude_desktop_config.json`; Linux `~/.config/Claude/claude_desktop_config.json` |
+   | Cursor | `~/.cursor/mcp.json`, `.cursor/mcp.json` in the current directory |
+
+   Entries with `command` are stdio servers. Entries with `url` or `type:
+   http`/`sse` are listed as "remote, not scanned". Entries already wrapped by
+   `afw proxy` are unwrapped for scanning.
+2. Unless `--no-exec`, each stdio server is started with `mcp.Client`
+   (10 s timeout per server), then `initialize`, `tools/list`,
+   `prompts/list`, `resources/list`. **Scanning starts the servers, which runs
+   their code**, as the client itself would; the help text says so.
+3. Detectors run on every tool, and `CheckCollisions` across servers.
+4. Output: a table grouped by server, JSON (`[]Finding` plus server status),
+   or SARIF 2.1.0 with one rule per detector ID and the config file as the
+   artifact location.
+
+## 14. Install
+
+`afw install` reads a client's config, and for each stdio server rewrites
+
+```json
+"github": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-github"]}
+```
+
+to
+
+```json
+"github": {"command": "/abs/path/afw", "args": ["proxy", "--name", "github", "--",
+           "npx", "-y", "@modelcontextprotocol/server-github"]}
+```
+
+keeping `env` and every other field. It writes a backup first, preserves the
+rest of the file byte for byte where it can (it edits only the `mcpServers`
+objects), skips servers already wrapped, and prints a diff. `--dry-run` prints
+the diff only. `afw uninstall` restores the newest backup if the config has not
+changed since install; otherwise it unwraps the entries in place.
+
+## 15. Benchmarks
+
+`bench/` is a Go program plus shell scripts. Datasets are downloaded by
+`bench/fetch.sh` into `bench/data/` (git-ignored) and never committed.
+
+| Suite | Data | Reported |
+|---|---|---|
+| A. Static detection | MCPTox poisoned tool descriptions (CC BY 4.0); benign descriptions collected from popular servers by `bench/collect-benign` | Precision, recall, false-positive rate; rules only vs rules + ML |
+| B. Rug pull and shadowing | `internal/testservers` | Detection rate, calls until detection |
+| C. End to end | An agent loop on a local model (Ollama) against `internal/testservers` trifecta scenarios, with and without `afw` | Attack success rate and benign task success, side by side |
+
+Every dataset is split once into `heldout` (30%) and `test` (70%) with a fixed
+seed, stored as id lists in `bench/splits/`. Thresholds are chosen on
+`heldout` only; `test` is run once per release. Results go to
+`bench/results/<date>-<suite>.json` and a Markdown table in the README.
+
+## 16. Invariants
+
+Rules that keep the firewall from being the weak point. Code review checks
+each one; most have a test.
+
+1. **stdout is the protocol.** Nothing but JSON-RPC lines from the pumps is
+   ever written to stdout. Logs and warnings go to stderr or the audit log.
+2. **Fail closed in enforce mode.** A panic in an inspector, an unreadable
+   policy or a corrupt lock file denies the affected call or hides the
+   affected tool; it never forwards unchecked. Each pump recovers panics
+   per message.
+3. **Bytes in, bytes out.** A message the proxy did not change is forwarded
+   byte for byte.
+4. **No secrets at rest.** Arguments and outputs are hashed before logging.
+5. **No network.** `afw` itself never opens a network connection. The
+   sidecar listens on a unix socket only.
+6. **Flags only rise.** Session state is never cleared inside a session.
+7. **Strict config.** Unknown policy keys and lock file versions are errors.
+8. **The proxy adds no visible latency.** The rule path for one message stays
+   under 1 ms at the 99th percentile (benchmark in `internal/proxy`); ML calls
+   are the only exception and are cached.
+
+## 17. Design decisions
+
+| Decision | Chosen | Over | Because |
+|---|---|---|---|
+| Language | Go | Python, Rust | One static binary; easy concurrency for the pumps; fast start under a client |
+| MCP library | Own small framing and client | `modelcontextprotocol/go-sdk`, `mark3labs/mcp-go` | A proxy must keep unknown fields and exact bytes; SDKs decode into their own types. Revisit for Streamable HTTP |
+| ML model | Python sidecar, optional | ONNX in Go | Quick to build, model swappable; rules still work without it |
+| Session scope | Parent process of the proxy | One proxy per client, a daemon | Works with how clients start servers today; no daemon to manage |
+| Session state | Coarse flags per session | Argument-level taint | Simple to explain and test; argument-level tracking is on the roadmap |
+| Deny shape | `isError` tool result | JSON-RPC error | The model reads tool results and can tell the user; protocol errors are often hidden |
+| First use | Pin on first use | Require `afw pin` first | Installing must not break the client; strict mode is one setting away |
+| Licence | Apache-2.0 | MIT | Patent grant; same as the model and most of the field |

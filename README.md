@@ -19,6 +19,13 @@ MCP servers it runs. It is meant to:
 
 Early development. Nothing works yet beyond the command skeleton.
 
+## Design
+
+- [Architecture](docs/ARCHITECTURE.md): how it works
+- [Threat model](docs/THREAT_MODEL.md): what it defends against, and what not
+- [Roadmap](docs/ROADMAP.md): the work to v0.1
+- [Contributing](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md): how to work on it
+
 ## Build
 
 Requires Go 1.22 or newer.
