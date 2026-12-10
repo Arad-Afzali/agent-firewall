@@ -36,7 +36,7 @@ anything whose needs are merged can start.
 
 ## M1 · Transparent proxy
 
-### - [ ] T01 · JSON-RPC framing
+### - [x] T01 · JSON-RPC framing
 **Needs:** nothing. **ARCHITECTURE:** §4 (jsonrpc types), §5 Framing.
 **Files:** `internal/jsonrpc/{message.go,id.go,reader.go,writer.go}` and tests.
 **Build:**

@@ -248,14 +248,23 @@ passes, or after 10 minutes. Client ids and server ids are separate
 namespaces, so there is one table per direction.
 
 **Framing.** Lines are read with `bufio.Reader.ReadSlice` up to 32 MiB
-(`--max-line`). A longer line is a protocol error: drop it, log it, and answer
-with a JSON-RPC error if it carried an id we could read. JSON-RPC batches
+(`--max-line`). A longer line is a protocol error: drop it and log it (see below). JSON-RPC batches
 (arrays) were removed from MCP in `2025-06-18` but are still handled: each
 element goes through the pipeline, and the array is re-encoded.
 
 **Unparseable lines.** In `enforce` mode a line that is not valid JSON-RPC is
 dropped and logged, because a server may parse it more loosely than Go does.
-In `monitor` mode it is forwarded.
+In `monitor` mode it is forwarded. "Not valid" includes an object, at any
+depth, with two keys that Go's decoder would treat as one (`method` and
+`METHOD`, or a key repeated): Go matches keys without regard to case and keeps
+the last, while servers in other languages often keep the first, so the
+firewall and the server would read different messages. A null `id` is invalid
+too, so a request cannot pass as a notification; the cost is that a server's
+`"id":null` error reply is dropped in enforce mode.
+
+A line over the limit is discarded as it streams in, so its id is never read;
+the proxy logs `frame.drop` and sends no reply, and the client's own request
+timeout handles it.
 
 **Re-encoding.** Only messages the proxy changes are re-encoded. Everything
 else is forwarded as the exact bytes received.
