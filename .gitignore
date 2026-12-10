@@ -1,0 +1,7 @@
+/afw
+/dist/
+*.test
+.DS_Store
+.env
+__pycache__/
+.venv/
