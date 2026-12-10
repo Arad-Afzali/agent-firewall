@@ -70,7 +70,7 @@ tests.
 **Done when:** 50 goroutines × 100 events give 5000 valid JSON lines; no line
 holds a raw argument.
 
-### - [ ] T04 · MCP types and test servers
+### - [x] T04 · MCP types and test servers
 **Needs:** T01. **ARCHITECTURE:** §4 (mcp types), §15 suite B.
 **Files:** `internal/mcp/{types.go}`; `internal/testservers/server/server.go`
 (a minimal stdio MCP server library for tests only);
