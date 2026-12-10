@@ -60,7 +60,7 @@ err error)` with `syscall.Flock` on `path + ".lock"`; directories created `0700`
 **Done when:** tests use `t.TempDir()` + `AFW_HOME`; two goroutines taking the
 same lock serialise; a crashed write (simulated) leaves the old file intact.
 
-### - [ ] T03 · Audit log
+### - [x] T03 · Audit log
 **Needs:** T02. **ARCHITECTURE:** §11.
 **Files:** `internal/audit/{audit.go}` and tests.
 **Build:** `Logger` with `Log(Event)`; opens with `O_APPEND|O_CREATE`, `0600`;
