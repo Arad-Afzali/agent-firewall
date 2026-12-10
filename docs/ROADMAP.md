@@ -51,12 +51,12 @@ anything whose needs are merged can start.
 response, string and number ids, batch, empty line, invalid JSON, a 40 MiB
 line, CRLF endings; `go test -fuzz=FuzzReader -fuzztime=30s` finds nothing.
 
-### - [ ] T02 · Paths, atomic writes, locks
+### - [x] T02 · Paths, atomic writes, locks
 **Needs:** nothing (parallel with T01). **ARCHITECTURE:** §3.
 **Files:** `internal/paths/{paths.go,atomic.go,lock_unix.go}` and tests.
 **Build:** `ConfigDir()`, `StateDir()`, `RuntimeDir()` honouring `AFW_HOME`
-and XDG; `WriteFileAtomic(path, data, 0600)`; `Lock(path) (unlock func(),
-err)` with `syscall.Flock`; directories created `0700`.
+and XDG; `WriteFileAtomic(path, data, 0600)`; `Lock(path) (unlock func() error,
+err error)` with `syscall.Flock` on `path + ".lock"`; directories created `0700`.
 **Done when:** tests use `t.TempDir()` + `AFW_HOME`; two goroutines taking the
 same lock serialise; a crashed write (simulated) leaves the old file intact.
 
