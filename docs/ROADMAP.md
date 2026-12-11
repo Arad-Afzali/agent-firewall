@@ -131,7 +131,7 @@ counting goroutines).
 client closes the server; the child's exit code is returned; a benchmark shows
 under 1 ms per message overhead at p99.
 
-### - [ ] T07 · Client config readers and `afw scan` (list only)
+### - [x] T07 · Client config readers and `afw scan` (list only)
 **Needs:** T05. **ARCHITECTURE:** §13 step 1–2, §2.
 **Files:** `internal/clientcfg/{clientcfg.go,claudecode.go,claudedesktop.go,cursor.go}`,
 `internal/scan/scan.go`, `cmd/afw/scan.go`, tests with fixture configs in

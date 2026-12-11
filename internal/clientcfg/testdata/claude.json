@@ -1,0 +1,12 @@
+{
+  "numStartups": 12,
+  "mcpServers": {
+    "everything": {"command": "npx", "args": ["-y", "@example/server-everything"], "env": {"API_TOKEN": "sk-test-SECRET123"}},
+    "wrapped": {"command": "/usr/local/bin/afw", "args": ["proxy", "--name", "wrapped", "--", "node", "/home/user/srv.js", "--api-key", "sk-ARGSECRET456"]},
+    "docs": {"type": "http", "url": "https://mcp.example.com/mcp"}
+  },
+  "projects": {
+    "{{CWD}}": {"mcpServers": {"here": {"command": "/home/user/bin/here"}}},
+    "/home/user/other": {"mcpServers": {"elsewhere": {"command": "/home/user/bin/elsewhere"}}}
+  }
+}

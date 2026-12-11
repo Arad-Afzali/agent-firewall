@@ -38,7 +38,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "proxy":
 		return runProxy(args[1:], os.Stdin, stdout, stderr)
-	case "scan", "pin":
+	case "scan":
+		return runScan(args[1:], stdout, stderr)
+	case "pin":
 		fmt.Fprintf(stderr, "afw %s: not implemented yet\n", args[0])
 		return 1
 	default:
