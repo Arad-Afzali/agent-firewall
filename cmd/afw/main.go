@@ -41,8 +41,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "scan":
 		return runScan(args[1:], stdout, stderr)
 	case "pin":
-		fmt.Fprintf(stderr, "afw %s: not implemented yet\n", args[0])
-		return 1
+		return runPin(args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "afw: unknown command %q\n\n%s", args[0], usage)
 		return 2

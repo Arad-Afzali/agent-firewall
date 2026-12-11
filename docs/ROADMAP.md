@@ -144,7 +144,7 @@ tools, prints a table of server → tools. `--client`, `--no-exec`, `-- CMD`.
 entries and a remote entry) parse; `afw scan -- <benign>` lists `add` and
 `echo`; `--no-exec` starts nothing.
 
-### - [ ] T08 · Pinning and rug-pull hiding  **[review]**
+### - [x] T08 · Pinning and rug-pull hiding  **[review]**
 **Needs:** T02, T06. **ARCHITECTURE:** §6.
 **Files:** `internal/pin/{canonical.go,lock.go}`, `cmd/afw/pin.go`,
 `internal/proxy/inspect_pins.go`, tests.
