@@ -36,7 +36,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
 		return 0
-	case "scan", "pin", "proxy":
+	case "proxy":
+		return runProxy(args[1:], os.Stdin, stdout, stderr)
+	case "scan", "pin":
 		fmt.Fprintf(stderr, "afw %s: not implemented yet\n", args[0])
 		return 1
 	default:
