@@ -74,7 +74,7 @@ same in protocol versions `2025-06-18` and `2025-11-25`.
 
 | Command | What it does |
 |---|---|
-| `afw scan [--client NAME] [--no-exec] [--format table\|json\|sarif] [-- CMD...]` | Reads client configs, starts each stdio server, lists its tools, prompts and resources, runs the detectors, prints findings. `-- CMD` scans one server instead. `--no-exec` only reads configs and starts nothing |
+| `afw scan [--client NAME] [--no-exec] [--project] [--verbose] [--format table\|json\|sarif] [-- CMD...]` | Reads client configs, starts each user-scope stdio server, lists its tools, prompts and resources, runs the detectors, prints findings. Project-scope entries (configs in the current directory) are listed but started only with `--project`. `-- CMD` scans one server instead. `--no-exec` only reads configs and starts nothing |
 | `afw pin [--client NAME] [-- CMD...]` | Starts each server, hashes every tool definition, writes them to the lock file |
 | `afw proxy --name NAME [--mode enforce\|monitor] [--max-line BYTES] [--policy FILE] -- CMD...` | Runs `CMD` as a child and relays its stdio through the firewall |
 | `afw install [--client NAME] [--dry-run]` | Rewrites a client's MCP config so every stdio server runs behind `afw proxy`; keeps a backup |
@@ -577,11 +577,23 @@ carries on with rules only (or denies, per `ml.on_sidecar_down`).
 
    Entries with `command` are stdio servers. Entries with `url` or `type:
    http`/`sse` are listed as "remote, not scanned". Entries already wrapped by
-   `afw proxy` are unwrapped for scanning.
-2. Unless `--no-exec`, each stdio server is started with `mcp.Client`
-   (10 s timeout per server), then `initialize`, `tools/list`,
+   `afw proxy` are unwrapped for scanning. Each entry has a scope: `user`
+   (the user's own files, including `projects.<path>` entries in
+   `~/.claude.json` for the project equal to the current directory) or
+   `project` (`.mcp.json`, `.cursor/mcp.json` in the current directory).
+   `clientcfg.Find(home, cwd)` returns the servers sorted by client, config
+   path, name, plus an `errors.Join` of one error per unreadable or malformed
+   file or entry (each names the file); the servers from the other files are
+   still returned. Missing files are not errors; a file is read up to 16 MiB.
+2. Project-scope entries come from files in the current directory, which may
+   be an untrusted clone, so they are listed ("project config, not started")
+   and started only with `--project`. Unless `--no-exec`, each other stdio
+   server is started with `mcp.Client`
+   (10 s timeout per server, one after another), then `initialize`, `tools/list`,
    `prompts/list`, `resources/list`. **Scanning starts the servers, which runs
-   their code**, as the client itself would; the help text says so.
+   their code**, as the client itself would; the help text says so. The table
+   shows only the command's base name, never args or env, which can hold
+   tokens, and replaces non-printing characters in names with `?`.
 3. Detectors run on every tool, and `CheckCollisions` across servers.
 4. Output: a table grouped by server, JSON (`[]Finding` plus server status),
    or SARIF 2.1.0 with one rule per detector ID and the config file as the

@@ -1,0 +1,7 @@
+{
+  "globalShortcut": "Ctrl+Space",
+  "mcpServers": {
+    "files": {"command": "/home/user/bin/files", "args": ["/home/user/docs"]},
+    "events": {"type": "sse", "url": "https://events.example.org/sse"}
+  }
+}

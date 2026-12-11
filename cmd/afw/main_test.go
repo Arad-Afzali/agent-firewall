@@ -16,7 +16,7 @@ func TestRun(t *testing.T) {
 		{"no args", nil, 2, "Usage"},
 		{"version", []string{"version"}, 0, version},
 		{"help", []string{"help"}, 0, "Usage"},
-		{"not implemented", []string{"scan"}, 1, "not implemented"},
+		{"not implemented", []string{"pin"}, 1, "not implemented"},
 		{"proxy without name", []string{"proxy", "--", "true"}, 2, "--name is required"},
 		{"proxy without command", []string{"proxy", "--name", "x"}, 2, "no command"},
 		{"proxy bad mode", []string{"proxy", "--name", "x", "--mode", "loud", "--", "true"}, 2, "--mode"},
