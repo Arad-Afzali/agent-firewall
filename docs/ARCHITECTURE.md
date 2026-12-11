@@ -169,11 +169,16 @@ type Tool struct {
     Annotations  *ToolAnnotations `json:"annotations,omitempty"`
     Extra        map[string]json.RawMessage `json:"-"` // unknown fields, kept on re-encode
 }
-type Client struct{ ... }                // Start(ctx, cmd []string, env []string) (*Client, error)
+type Client struct{ ... }
+func Start(ctx, cmd []string, env []string, opts ...Option) (*Client, error) // Option: WithStderr, WithNotificationHandler, WithCallTimeout
+func NewClient(r io.Reader, w io.WriteCloser, opts ...Option) *Client       // any connection; used by tests
 func (c *Client) Initialize(ctx) (*InitializeResult, error)
 func (c *Client) ListTools(ctx) ([]Tool, error)    // follows nextCursor
+func (c *Client) ListPrompts(ctx) ([]json.RawMessage, error)   // method-not-found: empty
+func (c *Client) ListResources(ctx) ([]json.RawMessage, error) // method-not-found: empty
 func (c *Client) CallTool(ctx, name string, args json.RawMessage) (*CallToolResult, error)
-func (c *Client) Close() error
+func (c *Client) Close() error                     // idempotent; stdin closed, 5 s, kill
+type RPCError struct{ Code int; Message string }   // a JSON-RPC error response
 
 // internal/detect
 type Severity int                        // Info, Low, Medium, High, Critical
