@@ -107,8 +107,11 @@ func TestThroughAfwBinary(t *testing.T) {
 	c.Close()
 
 	evs := readEvents(t, filepath.Join(home, "state", "audit.jsonl"))
-	if got := eventNames(evs); !equal(got, []string{"proxy.start", "proxy.exit"}) {
+	if got := eventNames(evs); !equal(got, []string{"proxy.start", "pin.new", "proxy.exit"}) {
 		t.Errorf("events = %v", got)
+	}
+	if _, err := os.Stat(filepath.Join(home, "config", "afw.lock")); err != nil {
+		t.Errorf("lock file: %v", err)
 	}
 }
 

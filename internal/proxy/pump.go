@@ -14,6 +14,7 @@ import (
 const (
 	codeInvalidRequest = -32600
 	codeInternal       = -32603
+	codeInvalidParams  = -32602
 )
 
 // dir is one direction of the relay.

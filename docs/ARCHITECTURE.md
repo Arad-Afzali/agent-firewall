@@ -75,8 +75,8 @@ same in protocol versions `2025-06-18` and `2025-11-25`.
 | Command | What it does |
 |---|---|
 | `afw scan [--client NAME] [--no-exec] [--project] [--verbose] [--format table\|json\|sarif] [-- CMD...]` | Reads client configs, starts each user-scope stdio server, lists its tools, prompts and resources, runs the detectors, prints findings. Project-scope entries (configs in the current directory) are listed but started only with `--project`. `-- CMD` scans one server instead. `--no-exec` only reads configs and starts nothing |
-| `afw pin [--client NAME] [-- CMD...]` | Starts each server, hashes every tool definition, writes them to the lock file |
-| `afw proxy --name NAME [--mode enforce\|monitor] [--max-line BYTES] [--policy FILE] -- CMD...` | Runs `CMD` as a child and relays its stdio through the firewall |
+| `afw pin [--name NAME] [--client NAME] [--project] [-- CMD...]` | Starts each server (user scope; project scope only with `--project`), hashes every tool definition, and replaces that server's lock entry. Prints how many tools were pinned and which changed, were added or removed against the old entry. `-- CMD` pins one command and needs `--name` |
+| `afw proxy --name NAME [--mode enforce\|monitor] [--on-unpinned pin\|hide] [--max-line BYTES] [--policy FILE] -- CMD...` | Runs `CMD` as a child and relays its stdio through the firewall |
 | `afw install [--client NAME] [--dry-run]` | Rewrites a client's MCP config so every stdio server runs behind `afw proxy`; keeps a backup |
 | `afw uninstall [--client NAME]` | Restores the backup |
 | `afw allow ID` | Approves one denied call (by the id in the deny message) for 10 minutes |
@@ -94,7 +94,7 @@ All paths follow XDG. `AFW_HOME`, if set, replaces both roots (tests use it).
 | Path | What | Written by |
 |---|---|---|
 | `$XDG_CONFIG_HOME/afw/afw.yaml` (default `~/.config/afw/afw.yaml`) | Policy. Optional; built-in defaults apply without it | The user |
-| `$XDG_CONFIG_HOME/afw/afw.lock` | Pinned tool hashes (JSON) | `afw pin`, `afw proxy` on first use |
+| `$XDG_CONFIG_HOME/afw/afw.lock` | Pinned tool hashes (JSON) | `afw pin`, `afw proxy` on first use (the lock is taken on `afw.lock.lock` beside it) |
 | `$XDG_STATE_HOME/afw/audit.jsonl` (default `~/.local/state/afw/`) | Audit log | Every `afw` process |
 | `$XDG_STATE_HOME/afw/sessions/<key>.json` | Session store, one file per client session | `afw proxy` |
 | `$XDG_STATE_HOME/afw/allow/<id>.json` | One-time approvals from `afw allow` | `afw allow` |
@@ -362,7 +362,67 @@ In the proxy, on each `tools/list` result:
 | `command_sha256` differs | any | Treat as a new server under the same name; log `pin.command_changed` |
 
 `afw pin` overwrites the entries for the servers it ran. Writes take the lock
-file's `flock`.
+file's `flock` (`pin.Update`): the file is read again under the lock, changed,
+and written atomically with mode `0600`.
+
+**Rules beyond the table** (`internal/proxy/inspect_pins.go`):
+
+- **Strict lock.** `pin.Load` returns an error wrapping `ErrCorrupt` for an
+  unreadable file, invalid JSON, any unknown key at any depth, data after the
+  object, or a version other than 1. A missing file is an empty lock. A file
+  that cannot be parsed is never written: `pin.Update` returns the error and
+  leaves the bytes alone.
+- **Corrupt lock.** Enforce: every tool of the server in that list is hidden,
+  `pin.lock_error` is logged, and every `tools/call` for this server is
+  answered with the blocked result until a list reads a good lock. Monitor:
+  forward and log.
+- **Duplicates.** A name listed twice in one result: every copy is hidden,
+  nothing is pinned for it, `pin.duplicate` (high).
+- **Command hash.** `command_sha256` is `sha256:<hex>` of the JSON array of
+  the command and its arguments (`pin.CommandHash`); environment is not part
+  of it. `afw pin` and `afw proxy` must be given the same command to agree.
+- **`pin.command_changed`** is logged (high) and the server is then handled as
+  new: with `pin` its tools are pinned again under the new command, with
+  `hide` all are hidden.
+- **`pin.new`** is one event per list ("N tools pinned" or "hidden"), not one
+  per tool. `pin.added` is per tool, in both `pin` and `hide`.
+  `pin.removed` is evaluated only on a single-page list (no cursor in the
+  request, no `nextCursor` in the result), because a page does not list the
+  others' tools.
+- **Failed write.** If a new pin cannot be saved, enforce hides the tools that
+  could not be pinned (`pin.lock_error`); if the lock turns out to be corrupt
+  at that moment, all tools are hidden as above.
+- **Blocked calls.** The inspector remembers, per tool name, whether its last
+  listing hid it (and why). A `tools/call` for a hidden name is answered by the
+  proxy with the §9 deny-style result (`isError: true`, text naming the tool,
+  saying it changed since it was pinned and giving `afw pin --name <server>`),
+  logged as `pin.blocked_call`, and never forwarded. This stops a client that
+  cached the old list. A name that was hidden and later listed with its pinned
+  hash is visible again. A call to a tool never listed in this session (a
+  client calling from a cached list) is allowed only if the lock has it under
+  the same command hash, whatever `on_unpinned` says: otherwise the user has
+  never seen that tool. A `tools/call` whose params cannot be read is answered
+  with -32602 in enforce mode, since its tool cannot be checked.
+- **Hidden tools are decided per listing.** Each `tools/list` page updates only
+  the names it contains. The hash of a tool a client calls is not re-checked at
+  call time: the proxy trusts the last listing.
+- **Result rewrite.** Hiding removes entries from `result.tools` and leaves
+  every other result field (`nextCursor`, unknown keys) and every kept tool's
+  bytes as received. A result that cannot be decoded is replaced by error
+  -32603 in enforce mode (`pin.parse_error`).
+- **Monitor mode** never changes traffic, but still logs and warns, and pins
+  **are** written (trust on first use is learned while watching). A monitor
+  proxy with a failing config directory runs without pins; an enforce proxy
+  refuses to start.
+- **Warnings.** One stderr line per changed tool, with the tool and server
+  names sanitised (non-printable characters become `?`, cut to 80), naming
+  `afw pin`.
+- **Hash details.** Numbers are hashed as written (`1` and `1.0` differ, big
+  numbers keep every digit). An empty `title` or `description` equals an absent
+  one. Annotations are pinned whole, including keys this build does not know.
+- **Chain.** `proxy.Chain(a, b, ...)` runs inspectors in order: Forward goes
+  on to the next, Replace hands the replacement to the next, Drop and Answer
+  end the chain.
 
 ## 7. Detectors
 
@@ -538,9 +598,15 @@ written in one `write`, so processes do not interleave):
  "detail":"tainted by github.search_issues at 10:01:58; private by filesystem.read_file at 10:02:03"}
 ```
 
-Events: `proxy.start`, `proxy.exit`, `pin.*`, `list.hide`, `call.allow`,
+Events: `proxy.start`, `proxy.exit`, `pin.new`, `pin.added`, `pin.changed`,
+`pin.removed`, `pin.command_changed`, `pin.duplicate`, `pin.lock_error`,
+`pin.hash_error`, `pin.parse_error`, `pin.blocked_call`, `list.hide`, `call.allow`,
 `call.deny`, `call.ask`, `call.approved`, `output.flag`, `session.mark`,
 `sidecar.down`, `frame.drop`, `inspector.panic`.
+
+The audit record has no severity field: events the table calls high severity
+(`pin.changed`, `pin.duplicate`, `pin.command_changed`, `pin.lock_error`) start
+their `detail` with `high:`.
 
 **Never logged:** raw arguments, raw tool outputs, environment variables.
 Evidence strings from detectors are logged, capped at 200 bytes.
