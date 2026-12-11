@@ -76,7 +76,7 @@ same in protocol versions `2025-06-18` and `2025-11-25`.
 |---|---|
 | `afw scan [--client NAME] [--no-exec] [--format table\|json\|sarif] [-- CMD...]` | Reads client configs, starts each stdio server, lists its tools, prompts and resources, runs the detectors, prints findings. `-- CMD` scans one server instead. `--no-exec` only reads configs and starts nothing |
 | `afw pin [--client NAME] [-- CMD...]` | Starts each server, hashes every tool definition, writes them to the lock file |
-| `afw proxy --name NAME [--policy FILE] -- CMD...` | Runs `CMD` as a child and relays its stdio through the firewall |
+| `afw proxy --name NAME [--mode enforce\|monitor] [--max-line BYTES] [--policy FILE] -- CMD...` | Runs `CMD` as a child and relays its stdio through the firewall |
 | `afw install [--client NAME] [--dry-run]` | Rewrites a client's MCP config so every stdio server runs behind `afw proxy`; keeps a backup |
 | `afw uninstall [--client NAME]` | Restores the backup |
 | `afw allow ID` | Approves one denied call (by the id in the deny message) for 10 minutes |
@@ -247,10 +247,20 @@ working directory, then runs two pumps.
   checked as usual.
 - Anything else: forward untouched.
 
-**Pending table.** A map keyed by `ID.Key()` holding the method, tool name and
-time of each forwarded client request. Entries leave when their response
-passes, or after 10 minutes. Client ids and server ids are separate
-namespaces, so there is one table per direction.
+**Pending table.** A map keyed by the id's value (so `1.0` and `1` are the
+same id) holding the method, tool name and time of each forwarded client
+request. Entries leave when their response passes, or after 10 minutes.
+Client ids and server ids are separate namespaces, so there is one table per
+direction. Each table holds at most 4096 entries; a request past that is
+logged as `frame.drop` and, in enforce mode, answered with -32603 instead of
+forwarded.
+
+**Unmatched responses.** In enforce mode a server response whose id is not
+pending (never asked, already answered, or expired) is dropped and logged as
+`frame.drop`; it never reaches the inspector or the client. The checks on
+responses depend on knowing the request, so an unknown one is not passed on
+unchecked. In monitor mode it reaches the inspector with a nil request and is
+forwarded.
 
 **Framing.** Lines are read with `bufio.Reader.ReadSlice` up to 32 MiB
 (`--max-line`). A longer line is a protocol error: drop it and log it (see below). JSON-RPC batches
@@ -278,6 +288,40 @@ else is forwarded as the exact bytes received.
 and SIGTERM are forwarded to the child. When the client closes stdin, the
 proxy closes the child's stdin, waits up to 5 s, then kills it. When the child
 exits, the proxy drains its stdout, then exits with the child's code.
+
+**Inspector.** `proxy.Inspector` has `ClientToServer(ctx, m) Decision` and
+`ServerToClient(ctx, m, req *Pending) Decision`; `req` is the client request a
+server response answers, or nil. A `Decision` is `Forward` (the zero value;
+the exact bytes received go on), `Replace` (send `Msg` instead), `Drop`, or
+`Answer` (send `Msg` back to the side the message came from, forward
+nothing). In a batch each element is decided on its own: if all are
+forwarded the original line goes out, otherwise the array is rebuilt from the
+survivors (nothing is sent if none survive) and answers go back as separate
+lines. In `monitor` mode only `Forward` is honoured, so monitor never changes
+traffic. An invalid `Replace` or `Answer` (nil or not valid JSON-RPC) is
+dropped in enforce mode.
+
+**Ids.** Table keys are canonical, not the raw bytes (`"\u0061"` equals
+`"a"`, `1.0` equals `1`), because a client matches ids by value and a server
+could otherwise answer under a spelling the proxy does not know. The proxy's
+own requests use string ids `afw-<n>`. A client response with an `afw-` id the
+proxy is waiting for is consumed; any other is forwarded. A server request
+with an `afw-` id would collide with them: in enforce mode it is dropped,
+logged as `frame.drop`, and answered with error -32600; in monitor mode it is
+forwarded.
+
+**Panics.** Each message is inspected under `recover`. Enforce: the message is
+dropped and, if it was a request, the sender gets error -32603 ("afw:
+internal error, message blocked"). Monitor: the message is forwarded
+unchanged. Both log `inspector.panic` with the panic's type, never its value.
+
+**Invalid lines.** The log holds only the line's SHA-256 and length.
+
+**Process handling, details.** The proxy waits `StdinGrace` (5 s) after the
+client's stdin ends, and a killed child's stdout is closed on our side too,
+because a launcher such as `npx` leaves a grandchild holding it. After the
+child exits, `DrainGrace` (2 s) is allowed for its last lines. A signal
+killing the child gives exit code 128+signal.
 
 **Writing.** Each direction has one `jsonrpc.Writer`, and the proxy's own
 messages (denials, elicitation requests) go through the same writer, so lines
@@ -496,7 +540,7 @@ written in one `write`, so processes do not interleave):
 
 Events: `proxy.start`, `proxy.exit`, `pin.*`, `list.hide`, `call.allow`,
 `call.deny`, `call.ask`, `call.approved`, `output.flag`, `session.mark`,
-`sidecar.down`, `frame.drop`.
+`sidecar.down`, `frame.drop`, `inspector.panic`.
 
 **Never logged:** raw arguments, raw tool outputs, environment variables.
 Evidence strings from detectors are logged, capped at 200 bytes.

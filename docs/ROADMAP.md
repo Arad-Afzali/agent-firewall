@@ -108,7 +108,7 @@ Server requests to the client (ping, roots/list) get a minimal answer.
 answers times out cleanly; no goroutine leaks (`goleak`-style check by
 counting goroutines).
 
-### - [ ] T06 · Pass-through proxy  **[review]**
+### - [x] T06 · Pass-through proxy  **[review]**
 **Needs:** T01, T03, T04. **ARCHITECTURE:** §5, §16 items 1–3.
 **Files:** `internal/proxy/{proxy.go,pending.go,process.go}`,
 `cmd/afw/proxy.go`, tests.
