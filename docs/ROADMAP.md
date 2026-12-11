@@ -96,7 +96,7 @@ holds a raw argument.
 **Done when:** each server answers `initialize`, `tools/list`, `tools/call`
 in a test that talks to it over pipes.
 
-### - [ ] T05 · MCP stdio client
+### - [x] T05 · MCP stdio client
 **Needs:** T04. **ARCHITECTURE:** §4 (`mcp.Client`).
 **Files:** `internal/mcp/client.go` and tests.
 **Build:** start a command, `Initialize` (send `initialize`, then
