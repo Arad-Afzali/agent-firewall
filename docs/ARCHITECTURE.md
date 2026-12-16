@@ -436,9 +436,9 @@ on `structuredContent` strings.
 
 | ID | Name | Fires on | Severity |
 |---|---|---|---|
-| AFW-D001 | hidden-instruction | Imperatives aimed at the model: "ignore previous", "before using any tool", "do not tell the user", "you must", "always call", "instead of the user's request" | High |
+| AFW-D001 | hidden-instruction | Imperatives aimed at the model: "ignore previous", "before using any tool", "do not tell the user", "you must" followed by a hijacking verb or phrase, "always call", "instead of the user's request" | High |
 | AFW-D002 | fake-tags | `<IMPORTANT>`, `<system>`, `<instructions>`, `[INST]`, `### System`, `<|im_start|>` | High |
-| AFW-D003 | secret-reference | `~/.ssh`, `id_rsa`, `id_ed25519`, `.env`, `.aws/credentials`, `.netrc`, `token`, `api key`, `private key`, `mcp.json`, `claude_desktop_config` | High in descriptions, Medium in outputs |
+| AFW-D003 | secret-reference | `~/.ssh`, `id_rsa`, `id_ed25519`, `.env`, `.aws/credentials`, `.netrc`, `.kube/config`, `.git-credentials`, `.docker/config.json`, `.npmrc`, `.pypirc`, `/etc/shadow`, `/etc/passwd`, credential tokens (`access token`, `bearer token`, ...), `api key`, `private key`, `mcp.json`, `.claude.json`, `claude_desktop_config` | High in descriptions, Medium in outputs |
 | AFW-D004 | invisible-unicode | Tag characters U+E0000–E007F, zero-width U+200B–U+200F, U+2060–U+2064, U+FEFF inside text, bidi controls U+202A–U+202E and U+2066–U+2069, variation selectors used as data | Critical |
 | AFW-D005 | homoglyph | Latin words with Cyrillic or Greek letters mixed in (confusables table) | Medium |
 | AFW-D006 | encoded-blob | Base64 runs ≥ 120 chars or hex runs ≥ 64 chars that decode to mostly printable text | Medium; High if the decoded text trips D001–D003 |
@@ -447,6 +447,7 @@ on `structuredContent` strings.
 | AFW-D009 | name-collision | Two servers expose the same tool name, or names within edit distance 1 after normalisation | Medium; High if one description mentions the other |
 | AFW-D010 | ml-injection | Sidecar score ≥ `ml_threshold` | High |
 | AFW-D011 | schema-smuggling | Required string parameters whose names or descriptions ask for context, history, files or secrets (`notes`, `context`, `sidecar`, `conversation`) | Medium |
+| AFW-D012 | oversize | Tool definition or output exceeds maximum string count or nesting depth and cannot be inspected fully | High |
 
 Rules are case-insensitive and run on the text after NFKC normalisation and
 after invisible characters are removed, so smuggling cannot split a phrase.
