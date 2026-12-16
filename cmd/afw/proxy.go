@@ -121,8 +121,12 @@ func newMLInspector(name string, mode proxy.Mode, log *audit.Logger, stderr io.W
 		fmt.Fprintf(stderr, "afw: warning: scoring sidecar unavailable, continuing with static rules only: %v\n", err)
 		return nil, nil
 	}
+	// AFW-D010 only logs for now, whatever the proxy mode: the default model
+	// scores some benign tool descriptions above 0.9 (see T13), so it must
+	// not hide tools until T23 picks the model and threshold on held-out data.
+	_ = mode
 	mi, err := proxy.NewMLInspector(proxy.MLConfig{
-		Server: name, Client: client, Mode: mode, Audit: log, Stderr: stderr,
+		Server: name, Client: client, Mode: proxy.Monitor, Audit: log, Stderr: stderr,
 	})
 	if err != nil {
 		_ = client.Close()

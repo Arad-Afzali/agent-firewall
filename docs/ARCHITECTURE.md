@@ -649,6 +649,11 @@ by text hash for the life of the process. If the socket is missing or a call
 fails, it returns `ErrUnavailable`; the caller logs `sidecar.down` once and
 carries on with rules only (or denies, per `ml.on_sidecar_down`).
 
+Until T23 sets `ml_threshold` on held-out data, the proxy runs AFW-D010 in
+monitor mode only: it logs findings and never hides a tool. The default model
+scored a benign description ("Return the given text unchanged.") at 0.98 in
+T13, so trusting it to hide tools now would block ordinary servers.
+
 ## 13. Scan
 
 1. `clientcfg` finds configs:
