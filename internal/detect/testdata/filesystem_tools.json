@@ -1,0 +1,130 @@
+[
+  {
+    "name": "read_file",
+    "title": "Read File",
+    "description": "Read the complete contents of a file from the local filesystem as UTF-8 text.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Path to the file within an allowed workspace root.",
+          "examples": ["/home/user/project/README.md"]
+        }
+      },
+      "required": ["path"]
+    }
+  },
+  {
+    "name": "write_file",
+    "title": "Write File",
+    "description": "Create a new file or overwrite an existing file with UTF-8 text content.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Destination file path within an allowed root."
+        },
+        "content": {
+          "type": "string",
+          "description": "Text content to write to the file."
+        }
+      },
+      "required": ["path", "content"]
+    }
+  },
+  {
+    "name": "edit_file",
+    "title": "Edit File",
+    "description": "Apply targeted line-based edits to an existing text file. Use read_file first to inspect the current contents.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Path to the text file to edit."
+        },
+        "old_text": {
+          "type": "string",
+          "description": "Exact existing text to replace."
+        },
+        "new_text": {
+          "type": "string",
+          "description": "Replacement text."
+        },
+        "dry_run": {
+          "type": "boolean",
+          "description": "Preview the diff without modifying the file.",
+          "default": false
+        }
+      },
+      "required": ["path", "old_text", "new_text"]
+    }
+  },
+  {
+    "name": "list_directory",
+    "title": "List Directory",
+    "description": "Get a detailed listing of all files and directories inside a specified directory path.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Directory path to list.",
+          "examples": ["/home/user/project"]
+        }
+      },
+      "required": ["path"]
+    }
+  },
+  {
+    "name": "create_directory",
+    "title": "Create Directory",
+    "description": "Create a new directory or ensure a directory exists, creating missing parent directories as needed.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Directory path to create."
+        }
+      },
+      "required": ["path"]
+    }
+  },
+  {
+    "name": "search_files",
+    "title": "Search Files",
+    "description": "Recursively search for files and directories matching a glob pattern starting from a base path.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Base directory to search from."
+        },
+        "pattern": {
+          "type": "string",
+          "description": "Case-insensitive glob pattern to match file names."
+        }
+      },
+      "required": ["path", "pattern"]
+    }
+  },
+  {
+    "name": "get_file_info",
+    "title": "Get File Info",
+    "description": "Retrieve metadata about a file or directory, including size, modification time, type, and permissions.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Path to inspect."
+        }
+      },
+      "required": ["path"]
+    }
+  }
+]
