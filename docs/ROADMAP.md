@@ -190,7 +190,7 @@ rules in the §7 table.
 **Done when:** the `shadow` server plus `benign` produce D008 and D009; two
 unrelated real-looking servers produce none.
 
-### - [ ] T12 · Scan output formats
+### - [x] T12 · Scan output formats
 **Needs:** T07, T10. **ARCHITECTURE:** §13 steps 3–4, §2 exit codes.
 **Files:** `internal/scan/{run.go,table.go,json.go,sarif.go}`, tests with
 golden files in `internal/scan/testdata/`.
