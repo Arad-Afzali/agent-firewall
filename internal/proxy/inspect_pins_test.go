@@ -388,6 +388,98 @@ func TestPinMonitorNeverChangesTraffic(t *testing.T) {
 	if !hasEvent(r.events(), "pin.blocked_call") {
 		t.Errorf("events = %v", r.events())
 	}
+	wantWarn := `afw: tool "a" of "srv" changed since it was pinned and would be hidden. Check it, then run: afw pin --name srv` + "\n"
+	if got := r.stderr.String(); got != wantWarn {
+		t.Errorf("stderr = %q, want %q", got, wantWarn)
+	}
+}
+
+func TestPinUnpinnedWarnings(t *testing.T) {
+	tests := []struct {
+		name       string
+		mode       Mode
+		onUnpinned string
+		seedA      bool
+		wantLines  []string
+	}{
+		{
+			name:       "hide_enforce_new_server",
+			mode:       Enforce,
+			onUnpinned: "hide",
+			wantLines: []string{
+				`afw: tool "a" of "srv" is not pinned yet and is hidden. Check it, then run: afw pin --name srv`,
+				`afw: tool "b" of "srv" is not pinned yet and is hidden. Check it, then run: afw pin --name srv`,
+			},
+		},
+		{
+			name:       "hide_monitor_new_server",
+			mode:       Monitor,
+			onUnpinned: "hide",
+			wantLines: []string{
+				`afw: tool "a" of "srv" is not pinned yet and would be hidden. Check it, then run: afw pin --name srv`,
+				`afw: tool "b" of "srv" is not pinned yet and would be hidden. Check it, then run: afw pin --name srv`,
+			},
+		},
+		{
+			name:       "pin_enforce_new_server",
+			mode:       Enforce,
+			onUnpinned: "pin",
+		},
+		{
+			name:       "pin_monitor_new_server",
+			mode:       Monitor,
+			onUnpinned: "pin",
+		},
+		{
+			name:       "hide_enforce_added_tool",
+			mode:       Enforce,
+			onUnpinned: "hide",
+			seedA:      true,
+			wantLines: []string{
+				`afw: tool "b" of "srv" is not pinned yet and is hidden. Check it, then run: afw pin --name srv`,
+			},
+		},
+		{
+			name:       "hide_monitor_added_tool",
+			mode:       Monitor,
+			onUnpinned: "hide",
+			seedA:      true,
+			wantLines: []string{
+				`afw: tool "b" of "srv" is not pinned yet and would be hidden. Check it, then run: afw pin --name srv`,
+			},
+		},
+		{
+			name:       "pin_enforce_added_tool",
+			mode:       Enforce,
+			onUnpinned: "pin",
+			seedA:      true,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newPinRig(t, tc.mode, tc.onUnpinned)
+			if tc.seedA {
+				if err := pin.Update(r.lock, func(f *pin.File) error {
+					h, _ := pin.Hash(mcp.Tool{Name: "a", Description: "does a", InputSchema: json.RawMessage(`{"type":"object"}`)})
+					f.Servers["srv"] = &pin.Server{CommandSHA256: pin.CommandHash(r.cmd), Tools: map[string]string{"a": h}}
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			d, _ := r.list("", toolA, toolB)
+			if tc.mode == Monitor && d.Kind != Forward {
+				t.Errorf("monitor changed traffic: %v", d.Kind)
+			}
+			want := ""
+			if len(tc.wantLines) > 0 {
+				want = strings.Join(tc.wantLines, "\n") + "\n"
+			}
+			if got := r.stderr.String(); got != want {
+				t.Errorf("stderr = %q, want %q", got, want)
+			}
+		})
+	}
 }
 
 func TestPinBlockedCallMessage(t *testing.T) {
