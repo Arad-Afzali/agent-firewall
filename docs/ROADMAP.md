@@ -169,7 +169,7 @@ any bug found has its own issue.
 
 ## M2 · Detection
 
-### - [ ] T10 · Detector framework and text rules
+### - [x] T10 · Detector framework and text rules
 **Needs:** T04. **ARCHITECTURE:** §7.
 **Files:** `internal/detect/{detect.go,normalize.go,d001_hidden_instruction.go,
 d002_fake_tags.go,d003_secret_reference.go,d004_invisible_unicode.go,
