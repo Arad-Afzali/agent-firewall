@@ -156,7 +156,7 @@ disappears from the next `tools/list` and `pin.changed` is logged; adding an
 unknown field to a tool does not change its hash; a corrupt lock file hides
 all tools of that server in enforce mode.
 
-### - [ ] T09 · Manual check with Claude Code
+### - [x] T09 · Manual check with Claude Code
 **Needs:** T06, T08. Not code.
 **Do:** wrap the reference filesystem server by hand in a Claude Code config
 (`afw proxy --name fs -- npx -y @modelcontextprotocol/server-filesystem <dir>`),
