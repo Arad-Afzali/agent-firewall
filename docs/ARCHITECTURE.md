@@ -394,15 +394,18 @@ and written atomically with mode `0600`.
   at that moment, all tools are hidden as above.
 - **Blocked calls.** The inspector remembers, per tool name, whether its last
   listing hid it (and why). A `tools/call` for a hidden name is answered by the
-  proxy with the §9 deny-style result (`isError: true`, text naming the tool,
-  saying it changed since it was pinned and giving `afw pin --name <server>`),
-  logged as `pin.blocked_call`, and never forwarded. This stops a client that
-  cached the old list. A name that was hidden and later listed with its pinned
-  hash is visible again. A call to a tool never listed in this session (a
-  client calling from a cached list) is allowed only if the lock has it under
-  the same command hash, whatever `on_unpinned` says: otherwise the user has
-  never seen that tool. A `tools/call` whose params cannot be read is answered
-  with -32602 in enforce mode, since its tool cannot be checked.
+  proxy with the §9 deny-style result (`isError: true`, text naming the tool
+  and the reason (`pin-changed`, `pin-unpinned`, `pin-duplicate`, `pin-lock`,
+  `pin-write`, `pin-hash`) and giving `afw pin --name <server>` when
+  re-pinning applies), logged as `pin.blocked_call`, and never forwarded. This
+  stops a client that cached the old list. A name that was hidden and later
+  listed with its pinned hash is visible again. A call to a tool never listed
+  in this session (a client calling from a cached list, or an unknown tool) is
+  allowed only if the lock has it under the same command hash, whatever
+  `on_unpinned` says: otherwise the user has never seen that tool, so it is
+  blocked with `pin-unlisted` and logged as `pin.blocked_call`. A `tools/call`
+  whose params cannot be read is answered with -32602 in enforce mode, since
+  its tool cannot be checked.
 - **Hidden tools are decided per listing.** Each `tools/list` page updates only
   the names it contains. The hash of a tool a client calls is not re-checked at
   call time: the proxy trusts the last listing.

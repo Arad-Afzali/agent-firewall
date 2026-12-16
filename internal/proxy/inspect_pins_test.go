@@ -427,6 +427,149 @@ func TestPinBlockedCallMessage(t *testing.T) {
 	}
 }
 
+func blockedText(t *testing.T, d Decision) string {
+	t.Helper()
+	if d.Kind != Answer {
+		t.Fatalf("kind = %v, want Answer", d.Kind)
+	}
+	if d.Msg == nil || d.Msg.Error != nil {
+		t.Fatalf("reply = %+v", d.Msg)
+	}
+	var res mcp.CallToolResult
+	if err := json.Unmarshal(d.Msg.Result, &res); err != nil || !res.IsError || len(res.Content) != 1 {
+		t.Fatalf("result = %s, %v", d.Msg.Result, err)
+	}
+	return res.Content[0].Text
+}
+
+func lastEvent(t *testing.T, r *pinRig, name string) map[string]string {
+	t.Helper()
+	evs := readEvents(t, r.log)
+	for i := len(evs) - 1; i >= 0; i-- {
+		if evs[i]["event"] == name {
+			return evs[i]
+		}
+	}
+	t.Fatalf("no %q event in %v", name, eventNames(evs))
+	return nil
+}
+
+func TestPinBlockedCallReasons(t *testing.T) {
+	cases := []struct {
+		name       string
+		onUnpinned string
+		setup      func(*testing.T, *pinRig)
+		callTool   string
+		wantSub    []string
+		forbidSub  []string
+		wantDetail string
+	}{
+		{
+			name:       "unlisted in pin mode after list",
+			onUnpinned: "pin",
+			setup:      func(_ *testing.T, r *pinRig) { r.list("", toolA) },
+			callTool:   "nonexistent",
+			wantSub: []string{
+				"Blocked by afw (pin-unlisted):",
+				`"nonexistent"`,
+				"did not list the tool",
+				"If the server should offer this tool, they can run: afw pin --name srv",
+			},
+			forbidSub:  []string{"hides unpinned tools", "pin-unpinned"},
+			wantDetail: "call to a tool not listed in this session and not pinned",
+		},
+		{
+			name:       "unlisted in pin mode before list",
+			onUnpinned: "pin",
+			setup:      func(*testing.T, *pinRig) {},
+			callTool:   "nonexistent",
+			wantSub: []string{
+				"Blocked by afw (pin-unlisted):",
+				`"nonexistent"`,
+				"did not list the tool",
+			},
+			forbidSub:  []string{"hides unpinned tools", "pin-unpinned"},
+			wantDetail: "call to a tool not listed in this session and not pinned",
+		},
+		{
+			name:       "unlisted in hide mode",
+			onUnpinned: "hide",
+			setup:      func(_ *testing.T, r *pinRig) { r.list("", toolA) },
+			callTool:   "nonexistent",
+			wantSub: []string{
+				"Blocked by afw (pin-unlisted):",
+				`"nonexistent"`,
+				"did not list the tool",
+				"If the server should offer this tool, they can run: afw pin --name srv",
+			},
+			forbidSub:  []string{"hides unpinned tools", "pin-unpinned"},
+			wantDetail: "call to a tool not listed in this session and not pinned",
+		},
+		{
+			name:       "listed tool hidden in hide mode",
+			onUnpinned: "hide",
+			setup:      func(_ *testing.T, r *pinRig) { r.list("", toolA) },
+			callTool:   "a",
+			wantSub: []string{
+				"Blocked by afw (pin-unpinned):",
+				`"a"`,
+				"hides unpinned tools",
+				"afw pin --name srv",
+			},
+			forbidSub:  []string{"pin-unlisted"},
+			wantDetail: "call to a tool that is hidden (unpinned)",
+		},
+		{
+			name:       "added tool hidden in hide mode",
+			onUnpinned: "hide",
+			setup: func(t *testing.T, r *pinRig) {
+				if err := pin.Update(r.lock, func(f *pin.File) error {
+					h, _ := pin.Hash(mcp.Tool{Name: "a", Description: "does a", InputSchema: json.RawMessage(`{"type":"object"}`)})
+					f.Servers["srv"] = &pin.Server{CommandSHA256: pin.CommandHash(r.cmd), Tools: map[string]string{"a": h}}
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+				r.list("", toolA, toolB)
+			},
+			callTool: "b",
+			wantSub: []string{
+				"Blocked by afw (pin-unpinned):",
+				`"b"`,
+				"hides unpinned tools",
+				"afw pin --name srv",
+			},
+			forbidSub:  []string{"pin-unlisted"},
+			wantDetail: "call to a tool that is hidden (unpinned)",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newPinRig(t, Enforce, tc.onUnpinned)
+			tc.setup(t, r)
+			txt := blockedText(t, r.call(tc.callTool))
+			for _, w := range tc.wantSub {
+				if !strings.Contains(txt, w) {
+					t.Errorf("text %q lacks %q", txt, w)
+				}
+			}
+			for _, f := range tc.forbidSub {
+				if strings.Contains(txt, f) {
+					t.Errorf("text %q unexpectedly contains %q", txt, f)
+				}
+			}
+			ev := lastEvent(t, r, "pin.blocked_call")
+			if ev["tool"] != tc.callTool {
+				t.Errorf("audit tool = %q, want %q", ev["tool"], tc.callTool)
+			}
+			if ev["detail"] != tc.wantDetail {
+				t.Errorf("audit detail = %q, want %q", ev["detail"], tc.wantDetail)
+			}
+		})
+	}
+}
+
 func TestPinUnreadableCallParams(t *testing.T) {
 	for _, mode := range []Mode{Enforce, Monitor} {
 		r := newPinRig(t, mode, "pin")
