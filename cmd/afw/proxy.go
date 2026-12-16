@@ -8,6 +8,7 @@ import (
 	"io"
 
 	"github.com/Arad-Afzali/agent-firewall/internal/audit"
+	"github.com/Arad-Afzali/agent-firewall/internal/mlclient"
 	"github.com/Arad-Afzali/agent-firewall/internal/pin"
 	"github.com/Arad-Afzali/agent-firewall/internal/proxy"
 )
@@ -61,6 +62,16 @@ func runProxy(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "afw proxy: %v\n", err)
 		return 1
 	}
+	mlClient, mlInsp := newMLInspector(*name, m, log, stderr)
+	if mlClient != nil {
+		defer mlClient.Close()
+	}
+	switch {
+	case insp != nil && mlInsp != nil:
+		insp = proxy.Chain(insp, mlInsp)
+	case mlInsp != nil:
+		insp = mlInsp
+	}
 
 	sigs, stop := proxy.NotifySignals()
 	defer stop()
@@ -98,6 +109,31 @@ func newPinInspector(name string, cmd []string, onUnpinned string, mode proxy.Mo
 		return nil, err
 	}
 	return pi, nil
+}
+
+// newMLInspector builds the optional AFW-D010 inspector over the default
+// sidecar socket. Under the default warn policy, socket resolution errors
+// degrade to static rules only instead of blocking startup.
+func newMLInspector(name string, mode proxy.Mode, log *audit.Logger, stderr io.Writer) (*mlclient.Client, proxy.Inspector) {
+	client, err := mlclient.NewDefault()
+	if err != nil {
+		_ = log.Log(audit.Event{Server: name, Event: "sidecar.down", Rule: "AFW-D010", Detail: err.Error()})
+		fmt.Fprintf(stderr, "afw: warning: scoring sidecar unavailable, continuing with static rules only: %v\n", err)
+		return nil, nil
+	}
+	// AFW-D010 only logs for now, whatever the proxy mode: the default model
+	// scores some benign tool descriptions above 0.9 (see T13), so it must
+	// not hide tools until T23 picks the model and threshold on held-out data.
+	_ = mode
+	mi, err := proxy.NewMLInspector(proxy.MLConfig{
+		Server: name, Client: client, Mode: proxy.Monitor, Audit: log, Stderr: stderr,
+	})
+	if err != nil {
+		_ = client.Close()
+		fmt.Fprintf(stderr, "afw: warning: ML detector disabled: %v\n", err)
+		return nil, nil
+	}
+	return client, mi
 }
 
 func parseMode(s string) (proxy.Mode, error) {

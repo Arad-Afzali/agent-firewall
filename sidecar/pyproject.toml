@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "afw-sidecar"
+version = "0.1.0"
+description = "Optional prompt-injection scoring sidecar for afw"
+requires-python = ">=3.11"
+license = {text = "Apache-2.0"}
+# Runtime dependencies all use permissive licences compatible with Apache-2.0:
+# fastapi (MIT), uvicorn (BSD-3-Clause), torch (BSD-3-Clause),
+# transformers (Apache-2.0).
+dependencies = [
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+    "torch>=2.1",
+    "transformers>=4.40",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "httpx>=0.27",
+]
+
+[project.scripts]
+afw-sidecar = "afw_sidecar.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["afw_sidecar*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

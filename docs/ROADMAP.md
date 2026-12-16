@@ -198,7 +198,7 @@ golden files in `internal/scan/testdata/`.
 schema (schema file vendored in testdata, checked in test); `--fail-on high`
 exits 3 on the `poisoned` server.
 
-### - [ ] T13 · Sidecar and ML client
+### - [x] T13 · Sidecar and ML client
 **Needs:** T10. **ARCHITECTURE:** §12, D010 in §7.
 **Files:** `sidecar/{pyproject.toml,afw_sidecar/__init__.py,server.py,model.py,
 cli.py}`, `sidecar/tests/`, `internal/mlclient/{client.go}`,
