@@ -111,7 +111,7 @@ func scanMain(args []string, stdout, stderr io.Writer, home, cwd string, timeout
 		}
 	}
 
-	opts := scan.Options{Timeout: timeout, NoExec: *noExec, Project: *project}
+	opts := scan.Options{Timeout: timeout, NoExec: *noExec, Project: *project, CrossCheck: detect.CheckCollisions}
 	if *verbose {
 		opts.Stderr = stderr
 	}
