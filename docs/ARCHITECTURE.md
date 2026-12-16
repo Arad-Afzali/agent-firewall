@@ -460,6 +460,20 @@ real servers are bugs; the benign set in `bench/` exists to catch them.
 **Hide threshold.** In the proxy, a tool is hidden when any finding reaches
 `detect.hide_at` (default `high`). `afw scan` reports all findings.
 
+**Cross-server rules (D008, D009).** `CheckCollisions(tools map[string][]mcp.Tool) []Finding`
+runs both `CheckCrossTool` (AFW-D008) and `CheckNameCollisions` (AFW-D009) across
+all servers in deterministic sorted order. For name matching and edit distance,
+tool names are normalised with `Normalize`, trimmed, lowercased, and `-` is
+mapped to `_`. Edit-distance-1 matching in D009 compares Unicode runes and is
+skipped when either normalised name is 3 runes or fewer (exact matches still
+fire). In D008, compound tool names (containing `_`, `-`, `.`, `:`, `/` or
+internal camelCase) match at identifier boundaries; single-word tool names match
+only in explicit tool-reference or server-qualified context to avoid false
+positives on ordinary prose. Same-server references are ignored unless they
+explicitly qualify another server. If a tool definition exceeds walk limits
+during cross-server inspection, an AFW-D012 finding is emitted so inspection
+fails closed.
+
 ## 8. The flow engine
 
 ### Labels
