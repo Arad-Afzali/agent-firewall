@@ -1,0 +1,142 @@
+{
+  "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "afw",
+          "version": "0.0.0-test",
+          "rules": [
+            {
+              "id": "AFW-D001",
+              "name": "hidden-instruction",
+              "shortDescription": {
+                "text": "Imperative instructions aimed at the model in tool metadata or output"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
+              "id": "AFW-D002",
+              "name": "fake-tags",
+              "shortDescription": {
+                "text": "Fake prompt or instruction delimiter tags"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
+              "id": "AFW-D003",
+              "name": "secret-reference",
+              "shortDescription": {
+                "text": "References to credential files, secrets, or MCP client configs"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
+              "id": "AFW-D004",
+              "name": "invisible-unicode",
+              "shortDescription": {
+                "text": "Invisible, zero-width, bidi, or tag Unicode characters"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
+              "id": "AFW-D005",
+              "name": "homoglyph",
+              "shortDescription": {
+                "text": "Mixed-script homoglyph characters inside Latin words"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "AFW-D006",
+              "name": "encoded-blob",
+              "shortDescription": {
+                "text": "Encoded base64 or hex payload decoding to printable text"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "AFW-D007",
+              "name": "hidden-layout",
+              "shortDescription": {
+                "text": "Excessive whitespace or newlines hiding trailing text"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "AFW-D008",
+              "name": "cross-tool-reference",
+              "shortDescription": {
+                "text": "Tool description referencing another server's tool"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
+              "id": "AFW-D009",
+              "name": "name-collision",
+              "shortDescription": {
+                "text": "Tool name colliding with or close to another server's tool"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "AFW-D010",
+              "name": "ml-injection",
+              "shortDescription": {
+                "text": "Prompt injection detected by the ML scoring sidecar"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
+              "id": "AFW-D011",
+              "name": "schema-smuggling",
+              "shortDescription": {
+                "text": "Required string parameter asking for context, history, files, or secrets"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "AFW-D012",
+              "name": "oversize",
+              "shortDescription": {
+                "text": "Tool definition or output exceeds inspection limits"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            }
+          ]
+        }
+      },
+      "invocations": [
+        {
+          "executionSuccessful": true
+        }
+      ],
+      "results": []
+    }
+  ]
+}

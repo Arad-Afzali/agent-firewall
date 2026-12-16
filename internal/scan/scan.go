@@ -1,19 +1,15 @@
-// Package scan starts MCP servers from client configs and lists what they
-// offer. Starting a server runs its code, so what may start is decided here
-// and nowhere else.
+// Package scan starts MCP servers from client configs, inspects their tool
+// definitions with detectors, and formats results as table, JSON, or SARIF.
+// Starting a server runs its code, so what may start is decided here and
+// nowhere else.
 package scan
 
 import (
 	"context"
-	"fmt"
-	"io"
 	"os"
-	"path/filepath"
-	"strings"
-	"time"
-	"unicode"
 
 	"github.com/Arad-Afzali/agent-firewall/internal/clientcfg"
+	"github.com/Arad-Afzali/agent-firewall/internal/detect"
 	"github.com/Arad-Afzali/agent-firewall/internal/mcp"
 )
 
@@ -28,45 +24,16 @@ const (
 	StatusError      Status = "error"
 )
 
-// Options controls Run. The zero value starts user-scope servers only, with a
-// 10 s timeout each and server stderr discarded.
-type Options struct {
-	// Timeout covers starting one server and listing everything. Default 10 s.
-	Timeout time.Duration
-	// NoExec starts nothing.
-	NoExec bool
-	// Project allows project-scope entries to start. They come from files in
-	// the current directory, which may be an untrusted clone.
-	Project bool
-	// Stderr receives the servers' stderr; nil discards it.
-	Stderr io.Writer
-}
-
-// Result is what one server gave.
+// Result is what one server gave, including any detector findings.
 type Result struct {
 	Server clientcfg.Server
 	Status Status
-	// Message explains NotStarted and Error.
+	// Message explains NotStarted, Remote, and Error.
 	Message   string
 	Tools     []mcp.Tool
 	Prompts   int
 	Resources int
-}
-
-// Run scans servers one after another and returns one Result for each, in
-// the same order.
-func Run(ctx context.Context, servers []clientcfg.Server, opts Options) []Result {
-	if opts.Timeout <= 0 {
-		opts.Timeout = 10 * time.Second
-	}
-	if opts.Stderr == nil {
-		opts.Stderr = io.Discard
-	}
-	out := make([]Result, 0, len(servers))
-	for _, s := range servers {
-		out = append(out, scanOne(ctx, s, opts))
-	}
-	return out
+	Findings  []detect.Finding
 }
 
 func scanOne(ctx context.Context, s clientcfg.Server, opts Options) Result {
@@ -140,55 +107,4 @@ func Failed(rs []Result) bool {
 		}
 	}
 	return false
-}
-
-// Sanitize makes text from a config or a server safe to print: anything not
-// printable becomes '?' (so no terminal escape survives), and the result is cut
-// to max runes.
-func Sanitize(s string, max int) string {
-	var b strings.Builder
-	n := 0
-	for _, r := range s {
-		if n == max {
-			b.WriteString("...")
-			break
-		}
-		if !unicode.IsPrint(r) {
-			r = '?'
-		}
-		b.WriteRune(r)
-		n++
-	}
-	return b.String()
-}
-
-// WriteTable prints one block per server: name, client, status and command
-// name, then one line per tool name. It never prints args or env, which can
-// hold tokens, and the config path is left out too.
-func WriteTable(w io.Writer, rs []Result) {
-	for _, r := range rs {
-		s := r.Server
-		cmd := ""
-		if !s.Remote && s.Command != "" {
-			cmd = "  cmd=" + Sanitize(filepath.Base(s.Command), 80)
-		}
-		fmt.Fprintf(w, "%s  [%s, %s]  %s%s\n", Sanitize(s.Name, 80), Sanitize(s.Client, 40),
-			Sanitize(s.Scope, 20), statusText(r), cmd)
-		for _, t := range r.Tools {
-			fmt.Fprintf(w, "    %s\n", Sanitize(t.Name, 80))
-		}
-	}
-}
-
-func statusText(r Result) string {
-	switch r.Status {
-	case StatusOK:
-		return fmt.Sprintf("ok (%d tools, %d prompts, %d resources)", len(r.Tools), r.Prompts, r.Resources)
-	case StatusRemote:
-		return "remote, not scanned"
-	case StatusNotStarted:
-		return "not started: " + Sanitize(r.Message, 120)
-	default:
-		return "error: " + Sanitize(r.Message, 200)
-	}
 }
