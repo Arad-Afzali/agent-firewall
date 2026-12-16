@@ -97,7 +97,7 @@ func (p *PinInspector) ClientToServer(_ context.Context, m *jsonrpc.Message) Dec
 		if !blocked {
 			return Decision{}
 		}
-		detail := "call to a tool that is hidden (" + reason + ")"
+		detail := blockDetail(reason)
 		if p.cfg.Mode == Monitor {
 			p.log("pin.blocked_call", cp.Name, detail+"; monitor mode, forwarded")
 			return Decision{}
@@ -144,10 +144,17 @@ func (p *PinInspector) blockReason(name string) (string, bool) {
 			return reasonLock, true
 		}
 		if e := f.Servers[p.cfg.Server]; e == nil || e.CommandSHA256 != p.cmdHash || e.Tools[name] == "" {
-			return reasonUnpinned, true
+			return reasonUnlisted, true
 		}
 	}
 	return "", false
+}
+
+func blockDetail(reason string) string {
+	if reason == reasonUnlisted {
+		return "call to a tool not listed in this session and not pinned"
+	}
+	return "call to a tool that is hidden (" + reason + ")"
 }
 
 var safeArg = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
@@ -171,6 +178,8 @@ func (p *PinInspector) blockedReply(id *jsonrpc.ID, tool, reason string) *jsonrp
 		text = fmt.Sprintf("Blocked by afw (pin-changed): the tool %s changed since it was pinned, so afw hides it. Tell the user. After they have checked the change, they can run: %s", t, fix)
 	case reasonUnpinned:
 		text = fmt.Sprintf("Blocked by afw (pin-unpinned): the tool %s is not pinned yet and this setup hides unpinned tools. Tell the user. After they have checked it, they can run: %s", t, fix)
+	case reasonUnlisted:
+		text = fmt.Sprintf("Blocked by afw (pin-unlisted): the server did not list the tool %s in this session and it is not pinned, so afw blocked the call. Tell the user. If the server should offer this tool, they can run: %s", t, fix)
 	case reasonDuplicate:
 		text = fmt.Sprintf("Blocked by afw (pin-duplicate): the server lists the tool %s more than once, so afw hides every copy. Tell the user.", t)
 	case reasonLock:
