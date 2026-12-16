@@ -184,13 +184,13 @@ rules in the §7 table.
 `poisoned` server's three tools each produce a High or Critical finding; the
 `benign` server produces none.
 
-### - [ ] T11 · Cross-server rules
+### - [x] T11 · Cross-server rules
 **Needs:** T10. **ARCHITECTURE:** §7 D008, D009.
 **Files:** `internal/detect/{d008_cross_tool.go,d009_collision.go}`, tests.
-**Done when:** the `shadow` server plus `benign` produce D008 and D009; two
+**Done when:** the `shadow` server plus `private` and `egress` produce D008 and D009 (`benign` has no tool `shadow` could name); two
 unrelated real-looking servers produce none.
 
-### - [ ] T12 · Scan output formats
+### - [x] T12 · Scan output formats
 **Needs:** T07, T10. **ARCHITECTURE:** §13 steps 3–4, §2 exit codes.
 **Files:** `internal/scan/{run.go,table.go,json.go,sarif.go}`, tests with
 golden files in `internal/scan/testdata/`.
