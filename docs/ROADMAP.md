@@ -184,10 +184,10 @@ rules in the §7 table.
 `poisoned` server's three tools each produce a High or Critical finding; the
 `benign` server produces none.
 
-### - [ ] T11 · Cross-server rules
+### - [x] T11 · Cross-server rules
 **Needs:** T10. **ARCHITECTURE:** §7 D008, D009.
 **Files:** `internal/detect/{d008_cross_tool.go,d009_collision.go}`, tests.
-**Done when:** the `shadow` server plus `benign` produce D008 and D009; two
+**Done when:** the `shadow` server plus `private` and `egress` produce D008 and D009 (`benign` has no tool `shadow` could name); two
 unrelated real-looking servers produce none.
 
 ### - [ ] T12 · Scan output formats
