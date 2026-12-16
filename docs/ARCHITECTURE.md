@@ -417,9 +417,9 @@ and written atomically with mode `0600`.
   **are** written (trust on first use is learned while watching). A monitor
   proxy with a failing config directory runs without pins; an enforce proxy
   refuses to start.
-- **Warnings.** One stderr line per changed tool, with the tool and server
-  names sanitised (non-printable characters become `?`, cut to 80), naming
-  `afw pin`.
+- **Warnings.** One stderr line per changed or hidden unpinned tool, with the
+  tool and server names sanitised (non-printable characters become `?`, cut to
+  80), naming `afw pin`.
 - **Hash details.** Numbers are hashed as written (`1` and `1.0` differ, big
   numbers keep every digit). An empty `title` or `description` equals an absent
   one. Annotations are pinned whole, including keys this build does not know.

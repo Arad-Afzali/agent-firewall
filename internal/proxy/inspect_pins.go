@@ -312,20 +312,34 @@ func (p *PinInspector) lockFailure(tools []mcp.Tool, err error) pinEval {
 
 // record logs the events, warns, and updates the remembered state.
 func (p *PinInspector) record(tools []mcp.Tool, ev pinEval) {
-	verb := "hidden"
+	verb, lockVerb := "is hidden", "hidden"
 	if p.cfg.Mode == Monitor {
-		verb = "would be hidden"
+		verb, lockVerb = "would be hidden", "would be hidden"
+	}
+	warnUnpinned := func(tool string) {
+		p.warn("tool %s of %s is not pinned yet and %s. Check it, then run: afw pin --name %s",
+			strconv.Quote(pin.Sanitize(tool, 80)), strconv.Quote(pin.Sanitize(p.cfg.Server, 80)), verb, shellArg(p.cfg.Server))
 	}
 	lock := false
 	for _, e := range ev.events {
 		p.log(e.event, e.tool, e.detail)
 		switch e.event {
 		case "pin.changed":
-			p.warn("tool %s of %s changed since it was pinned and is %s. Check it, then run: afw pin --name %s",
+			p.warn("tool %s of %s changed since it was pinned and %s. Check it, then run: afw pin --name %s",
 				strconv.Quote(pin.Sanitize(e.tool, 80)), strconv.Quote(pin.Sanitize(p.cfg.Server, 80)), verb, shellArg(p.cfg.Server))
+		case "pin.added":
+			if p.cfg.OnUnpinned == "hide" {
+				warnUnpinned(e.tool)
+			}
+		case "pin.new":
+			for i, t := range tools {
+				if ev.hide[i] == reasonUnpinned {
+					warnUnpinned(t.Name)
+				}
+			}
 		case "pin.lock_error":
 			lock = true
-			p.warn("lock file problem, tools of %s %s: %s", strconv.Quote(pin.Sanitize(p.cfg.Server, 80)), verb, pin.Sanitize(e.detail, 200))
+			p.warn("lock file problem, tools of %s %s: %s", strconv.Quote(pin.Sanitize(p.cfg.Server, 80)), lockVerb, pin.Sanitize(e.detail, 200))
 		case "pin.duplicate", "pin.command_changed":
 			p.warn("%s for %s: %s", e.event, strconv.Quote(pin.Sanitize(p.cfg.Server, 80)), pin.Sanitize(e.tool+" "+e.detail, 200))
 		}
