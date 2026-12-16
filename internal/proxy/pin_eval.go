@@ -8,10 +8,12 @@ import (
 	"github.com/Arad-Afzali/agent-firewall/internal/pin"
 )
 
-// Why a tool is hidden. They pick the wording of the blocked-call message.
+// Why a tool is hidden or a call is blocked. They pick the wording of the
+// blocked-call message.
 const (
 	reasonChanged   = "changed"   // hash differs from the pin
 	reasonUnpinned  = "unpinned"  // not pinned and on_unpinned is hide
+	reasonUnlisted  = "unlisted"  // never listed in this session and not pinned
 	reasonDuplicate = "duplicate" // the name is listed twice
 	reasonLock      = "lock"      // the lock file cannot be read
 	reasonWrite     = "write"     // the pin could not be saved
