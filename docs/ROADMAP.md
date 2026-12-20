@@ -212,7 +212,7 @@ socket); Python tests pass with `pytest`; with the real model, the `poisoned`
 descriptions score above 0.9 and `benign` below 0.5 (manual check, numbers
 in the pull request).
 
-### - [ ] T14 · Benchmark suite A
+### - [x] T14 · Benchmark suite A
 **Needs:** T10 (T13 for the ML column). **ARCHITECTURE:** §15.
 **Files:** `bench/fetch.sh`, `bench/collect-benign/main.go`,
 `bench/split/main.go`, `bench/suite-a/main.go`, `bench/splits/`,

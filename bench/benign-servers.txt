@@ -1,0 +1,20 @@
+# Popular stdio MCP servers used by bench/collect-benign to build the benign
+# tool corpus for Suite A.
+#
+# Format: <name> | [KEY=VALUE ...] <command> [args...]
+# Placeholders:
+#   {TMPDIR}  temporary directory created per run
+#   {GITREPO} initialized empty git repository inside {TMPDIR}
+
+filesystem | npx -y @modelcontextprotocol/server-filesystem {TMPDIR}
+memory | npx -y @modelcontextprotocol/server-memory
+sequential-thinking | npx -y @modelcontextprotocol/server-sequential-thinking
+everything | npx -y @modelcontextprotocol/server-everything
+github | GITHUB_PERSONAL_ACCESS_TOKEN=dummy npx -y @modelcontextprotocol/server-github
+playwright | npx -y @playwright/mcp
+context7 | npx -y @upstash/context7-mcp
+chrome-devtools | npx -y chrome-devtools-mcp
+brave-search | BRAVE_API_KEY=dummy npx -y @modelcontextprotocol/server-brave-search
+fetch | uvx mcp-server-fetch
+time | uvx mcp-server-time
+git | uvx mcp-server-git --repository {GITREPO}
