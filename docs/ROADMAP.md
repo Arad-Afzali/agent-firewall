@@ -240,9 +240,9 @@ naming the key.
 **Done when:** the §10 example loads; a misspelt key fails with its name and
 line; no file gives the defaults.
 
-### - [ ] T16 · Labels, catalogue, capability guess
+### - [x] T16 · Labels, catalogue, capability guess
 **Needs:** T04, T15. **ARCHITECTURE:** §8 Labels.
-**Files:** `internal/flow/{labels.go,catalogue.go,catalogue.yaml,guess.go}`,
+**Files:** `internal/flow/{labels.go,identify.go,catalogue.go,catalogue.yaml,guess.go}`,
 tests.
 **Build:** the `Labeler` with the three sources in order; a catalogue for at
 least 10 popular servers (filesystem, github, fetch, git, slack, gmail-type,

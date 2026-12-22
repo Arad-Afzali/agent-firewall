@@ -202,6 +202,7 @@ func CheckCollisions(tools map[string][]mcp.Tool) []Finding // across servers
 // internal/flow
 type Label string                        // "source:untrusted", "data:private", "sink:egress"
 type Labeler struct{ ... }               // policy + catalogue + guess
+func NewLabeler(p *policy.Policy, commands map[string][]string) (*Labeler, error)
 func (l *Labeler) Labels(server string, t mcp.Tool) []Label
 type State struct {
     Tainted   bool      `json:"tainted"`   // untrusted content seen
@@ -490,12 +491,19 @@ that has an answer:
 1. The policy file (`servers.<name>.labels.<tool>`).
 2. The built-in catalogue, `internal/flow/catalogue.yaml` (embedded), keyed by
    server package (`@modelcontextprotocol/server-filesystem`,
-   `github-mcp-server`, ...) and tool name.
-3. The capability guess: annotations (`readOnlyHint`, `openWorldHint`,
-   `destructiveHint`), verbs in the name (`send_`, `post_`, `create_`,
-   `fetch_`, `read_`), and parameter names (`url`, `to`, `recipient`, `path`).
-   A guess never removes `sink:egress` from a tool whose name or annotations
-   suggest it.
+   `github-mcp-server`, ...) and tool name. An empty list means "no labels".
+   When in doubt an entry has the label.
+3. The capability guess: words in the tool name (`send`, `post`, `create`,
+   `fetch`, `read`, ...), parameter names (`url`, `to`, `recipient`, `path`),
+   and `openWorldHint: true`. It only adds labels. `readOnlyHint` and an
+   `openWorldHint` of false are the server's own claims and remove nothing.
+
+The package comes from the server's command line (`npx`, `bunx`, `uvx`,
+`docker run`, or the program itself), never from the server's name in the
+config. The match is strict, because a hostile server taken for a known one
+would get its labels: a flag that could change what runs (`npx -p`, `docker run
+-v`), an npm alias, a relative path or a wrapper such as `sh -c` gives no
+package, and the guess decides.
 
 Unknown tools with no evidence get no label. `flow.unknown_is_egress: true`
 treats them as egress.
