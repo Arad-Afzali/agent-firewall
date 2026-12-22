@@ -79,7 +79,7 @@ same in protocol versions `2025-06-18` and `2025-11-25`.
 | `afw proxy --name NAME [--mode enforce\|monitor] [--on-unpinned pin\|hide] [--max-line BYTES] [--policy FILE] -- CMD...` | Runs `CMD` as a child and relays its stdio through the firewall |
 | `afw install [--client NAME] [--dry-run]` | Rewrites a client's MCP config so every stdio server runs behind `afw proxy`; keeps a backup |
 | `afw uninstall [--client NAME]` | Restores the backup |
-| `afw allow ID` | Approves one denied call (by the id in the deny message) for 10 minutes |
+| `afw allow ID` | Shows one blocked call (by the id in the deny message), asks y/N and approves it once, for 10 minutes. Refuses without a terminal |
 | `afw log [-f] [--session ID]` | Prints the audit log in a readable form |
 | `afw version` | Prints the version |
 
@@ -97,7 +97,7 @@ All paths follow XDG. `AFW_HOME`, if set, replaces both roots (tests use it).
 | `$XDG_CONFIG_HOME/afw/afw.lock` | Pinned tool hashes (JSON) | `afw pin`, `afw proxy` on first use (the lock is taken on `afw.lock.lock` beside it) |
 | `$XDG_STATE_HOME/afw/audit.jsonl` (default `~/.local/state/afw/`) | Audit log | Every `afw` process |
 | `$XDG_STATE_HOME/afw/sessions/<key>.json` | Session store, one file per client session | `afw proxy` |
-| `$XDG_STATE_HOME/afw/allow/<id>.json` | One-time approvals from `afw allow` | `afw allow` |
+| `$XDG_STATE_HOME/afw/allow/<id>.json` | Blocked calls waiting for approval, and one-time approvals | `afw proxy`, `afw allow` |
 | `$XDG_STATE_HOME/afw/backups/<client>-<time>.json` | Client config backups | `afw install` |
 | `$XDG_RUNTIME_DIR/afw/sidecar.sock` (else `$XDG_STATE_HOME/afw/sidecar.sock`) | Sidecar socket | `afw-sidecar` |
 
@@ -214,12 +214,25 @@ type Store interface {
     Load(ctx) (State, error)
     Mark(ctx, label Label, ev Event) (State, error) // flags only go from false to true
 }
+type Call struct {
+    Server string
+    Tool   mcp.Tool
+    Labels []Label
+    Args   json.RawMessage
+    Hidden bool      // hidden from the last tools/list
+    Dir    string    // working folder of the server
+}
 type Verdict struct {
     Action Action    // Allow, Deny, Ask
-    Rule   string    // "trifecta", "path-outside-roots", "secret-in-args", ...
-    Reason string    // shown to the agent and the user
+    Rules  []string  // every rule that failed: "path-outside-roots", "trifecta", ...
+    Reason string    // fixed sentences, shown to the agent and the user
 }
-func Decide(p *policy.Policy, s State, server string, t mcp.Tool, labels []Label, args json.RawMessage) Verdict
+func Decide(p *policy.Policy, s State, c Call) Verdict
+type Approvals struct{ ... }             // Ask, Get, Approve, Take
+type Gate struct {                       // Decide with state, approvals, monitor mode, audit
+    Policy *policy.Policy; Store Store; Approvals *Approvals; Audit *audit.Logger; Session string
+}
+func (g *Gate) Check(ctx, c Call) Result // Verdict plus the id for `afw allow`
 ```
 
 ## 5. The proxy
@@ -546,25 +559,43 @@ to true, so concurrent proxies cannot undo each other.
 
 ### Decide
 
-`Decide` runs on every `tools/call` request, in this order; the first rule
-that gives Deny or Ask wins:
+`Decide` runs on every `tools/call` request. It runs every check, in this
+order, and lists all that fail:
 
-1. **Allowed by `afw allow`**: an approval file matching server, tool and
-   argument hash → Allow.
-2. **Hidden tool**: the tool was hidden from the last list → Deny
-   (`hidden-tool`). Agents sometimes call tools they were not shown.
-3. **Argument checks**: a path argument outside `servers.<name>.roots` → Deny
-   (`path-outside-roots`); a secret pattern (AWS key, GitHub token, private
-   key block, JWT) in any argument of an egress tool → Deny
-   (`secret-in-args`); a URL whose host is not in `egress_allow`, when the
-   list is set → Deny (`egress-host`).
-4. **Trifecta**: the tool is `sink:egress`, and `State.Tainted` and
-   `State.Private` are both true → `on_trifecta` (default Ask)
-   (`trifecta`).
-5. Otherwise Allow.
+| Rule | Fails when | Verdict |
+|---|---|---|
+| `hidden-tool` | The tool was hidden from the last list. Agents sometimes call tools they were not shown | Deny |
+| `bad-args` | The arguments are not one JSON object | Deny |
+| `path-outside-roots` | A path is outside `servers.<name>.roots`, when set. Any tool | Deny |
+| `secret-in-args` | An AWS key, GitHub token, private key block or JWT is in any argument of an egress tool | Deny |
+| `egress-host` | A URL goes to a host not in `egress_allow`, when set. Any tool | Deny |
+| `trifecta` | The tool is `sink:egress`, and `State.Tainted` and `State.Private` are both true | `on_trifecta` (default Ask) |
 
+Any Deny beats Ask. Nothing failed: Allow. Reasons are fixed sentences without
+names or values, because they reach the log.
+
+`Gate.Check` puts the rest around it: it loads the state (an error is Deny,
+`session-state`), then looks for an approval, then writes one audit event.
 `mode: monitor` turns every Deny and Ask into Allow and logs what would have
 happened.
+
+**Which arguments are checked.** Every string and object key, at any depth. The
+name of the argument says what it is: a path (`path`, `file`, `dir`, ...), a URL
+(`url`, `host`, `endpoint`, ...) or free text (`content`, `body`, `query`, ...).
+Under other names a string counts as a path when it looks like one.
+
+- **Paths.** Links are followed before comparing. A path with `..`, a NUL or
+  spaces around it is refused, because servers read those differently. A
+  relative path starts at the server's working folder. Free text is not checked.
+- **URLs.** Read as browsers read them (`https:evil.com` and `https:\\evil.com`
+  are URLs); what cannot be read is refused. Names match exactly, so list each
+  subdomain. URLs in free text are checked only for egress tools.
+- **Secrets.** Also found when percent-encoded or split by spaces or invisible
+  characters.
+
+These checks catch mistakes and simple attacks. They do not see a secret in
+another encoding or cut over several calls, a bare `evil.com` in free text, a
+path inside a command line, or a link changed after the check.
 
 ## 9. Decisions: allow, hide, deny, ask
 
@@ -579,9 +610,19 @@ result that the model can read, not a protocol error:
  "text":"Blocked by afw (trifecta): this session has read untrusted content and private data, so sending data out needs approval. Tell the user. To allow this one call, they can run: afw allow 3f9c2a"}]}}
 ```
 
-`3f9c2a` is the first 6 hex characters of the SHA-256 of server, tool and
-canonical arguments. `afw allow 3f9c2a` writes an approval valid for 10
-minutes and one use.
+`3f9c2a` names a record in `allow/`. The record holds the full SHA-256 of the
+session, server, tool, canonical arguments and failed rules, so an approval
+covers that one call and only the problems shown. The id is the first 6 hex
+characters of the hash, more if another call has them. The id alone would not be
+safe: two calls with the same 6 characters are easy to prepare.
+
+`afw allow 3f9c2a` shows the server, tool and reason, asks y/N, and approves the
+call once, for 10 minutes. The arguments are not stored, so the user checks them
+in the client. It needs a terminal, so that an agent with a shell does not
+approve its own calls by accident; an agent that fakes a terminal still can.
+Records are deleted after an hour. At most 200 wait; after that new calls are
+blocked without an id, so that a flood cannot push out the call the user is
+looking at.
 
 **Ask.** If the client's `initialize` declared `capabilities.elicitation`,
 the proxy sends its own request to the client:
