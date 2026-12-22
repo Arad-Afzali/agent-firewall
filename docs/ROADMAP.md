@@ -230,9 +230,9 @@ numbers are in the pull request. The `test` split is not run until T23.
 
 ## M3 · Flow firewall
 
-### - [ ] T15 · Policy file
+### - [x] T15 · Policy file
 **Needs:** T02. **ARCHITECTURE:** §10.
-**Files:** `internal/policy/{policy.go,defaults.go,load.go}`, tests.
+**Files:** `internal/policy/{policy.go,defaults.go,load.go,values.go}`, tests.
 **Build:** types for every key in §10; defaults; strict YAML decoding
 (`go.yaml.in/yaml/v3` or `gopkg.in/yaml.v3`; check the licence and note it in
 the pull request); `~` expansion in `roots`; validation with clear errors
