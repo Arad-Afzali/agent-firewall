@@ -445,7 +445,7 @@ on `structuredContent` strings.
 | AFW-D007 | hidden-layout | ≥ 20 consecutive newlines or spaces, or text after a long run of whitespace | Medium |
 | AFW-D008 | cross-tool-reference | A description that names another server's tool | High |
 | AFW-D009 | name-collision | Two servers expose the same tool name, or names within edit distance 1 after normalisation | Medium; High if one description mentions the other |
-| AFW-D010 | ml-injection | Sidecar score ≥ `ml_threshold`, on tool outputs only (section 12) | High |
+| AFW-D010 | ml-injection | Sidecar score ≥ `ml.threshold`, on tool outputs only (section 12) | High |
 | AFW-D011 | schema-smuggling | Required string parameters whose names or descriptions ask for context, history, files or secrets (`notes`, `context`, `sidecar`, `conversation`) | Medium |
 | AFW-D012 | oversize | Tool definition or output exceeds maximum string count or nesting depth and cannot be inspected fully | High |
 
@@ -605,6 +605,23 @@ servers:
 Unknown keys are an error (strict decoding), so a typo cannot silently turn a
 check off. `afw` without a policy file uses the defaults shown.
 
+A mistake in the file must never silently turn a check off, so loading is
+strict:
+
+- `version: 1` is required once the file sets anything. Keys that are left out,
+  or left empty, keep their default.
+- Unknown keys, duplicate keys, a second YAML document and unknown values are
+  errors that name the key and the line. Values are matched exactly.
+- `roots`, when present, needs at least one absolute folder (`~` is expanded;
+  a bare `~` must be quoted, since YAML reads it as null). Leaving `roots` out
+  turns the path check off for that server; an empty list is an error.
+- `labels.<tool>: []` means "this tool has no labels" and overrides the
+  catalogue and the guess. A tool with nothing after the colon is an error.
+- `egress_allow` takes host names and IP addresses only: no scheme, port, path
+  or wildcard.
+- Only a missing `afw.yaml` gives the defaults. A dangling link, a folder or an
+  unreadable file at that path is an error.
+
 ## 11. Audit log
 
 One JSON object per line, appended with `O_APPEND` (lines under 4 KiB are
@@ -667,7 +684,7 @@ positives. Adding a model to them gives:
 A tool description is itself an instruction to the model, so neither model
 separates ordinary ones from poisoned ones well enough to hide a tool. Injected
 text in an output is closer to what they were trained on, but that is not
-measured yet: until T23 sets `ml_threshold`, the proxy only logs AFW-D010.
+measured yet: until T23 sets `ml.threshold`, the proxy only logs AFW-D010.
 
 ## 13. Scan
 
