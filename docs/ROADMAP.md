@@ -318,8 +318,9 @@ request.
 ## M4 · Measure and ship
 
 ### - [ ] T23 · Thresholds and final numbers
-**Needs:** T14, T22. Choose `ml.threshold` and `detect.hide_at` on `heldout`,
-write them in `defaults.go` with the reason, then run every suite once on
+**Needs:** T14, T22. Choose `detect.hide_at` on `heldout` and
+`ml.threshold` on tool outputs (AFW-D010 does not check tool definitions,
+ARCHITECTURE §12), write them in `defaults.go` with the reason, then run every suite once on
 `test`. **Done when:** `bench/results/` holds the test-split runs and the
 choice is explained in `bench/README.md`.
 

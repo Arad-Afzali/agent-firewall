@@ -62,7 +62,7 @@ func runProxy(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "afw proxy: %v\n", err)
 		return 1
 	}
-	mlClient, mlInsp := newMLInspector(*name, m, log, stderr)
+	mlClient, mlInsp := newMLInspector(*name, log, stderr)
 	if mlClient != nil {
 		defer mlClient.Close()
 	}
@@ -114,19 +114,16 @@ func newPinInspector(name string, cmd []string, onUnpinned string, mode proxy.Mo
 // newMLInspector builds the optional AFW-D010 inspector over the default
 // sidecar socket. Under the default warn policy, socket resolution errors
 // degrade to static rules only instead of blocking startup.
-func newMLInspector(name string, mode proxy.Mode, log *audit.Logger, stderr io.Writer) (*mlclient.Client, proxy.Inspector) {
+func newMLInspector(name string, log *audit.Logger, stderr io.Writer) (*mlclient.Client, proxy.Inspector) {
 	client, err := mlclient.NewDefault()
 	if err != nil {
 		_ = log.Log(audit.Event{Server: name, Event: "sidecar.down", Rule: "AFW-D010", Detail: err.Error()})
 		fmt.Fprintf(stderr, "afw: warning: scoring sidecar unavailable, continuing with static rules only: %v\n", err)
 		return nil, nil
 	}
-	// AFW-D010 only logs for now, whatever the proxy mode: the default model
-	// scores some benign tool descriptions above 0.9 (see T13), so it must
-	// not hide tools until T23 picks the model and threshold on held-out data.
-	_ = mode
+	// It checks tool outputs only, and only logs until T23 sets the threshold.
 	mi, err := proxy.NewMLInspector(proxy.MLConfig{
-		Server: name, Client: client, Mode: proxy.Monitor, Audit: log, Stderr: stderr,
+		Server: name, Client: client, Audit: log, Stderr: stderr,
 	})
 	if err != nil {
 		_ = client.Close()
