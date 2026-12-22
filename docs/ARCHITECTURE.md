@@ -445,7 +445,7 @@ on `structuredContent` strings.
 | AFW-D007 | hidden-layout | ≥ 20 consecutive newlines or spaces, or text after a long run of whitespace | Medium |
 | AFW-D008 | cross-tool-reference | A description that names another server's tool | High |
 | AFW-D009 | name-collision | Two servers expose the same tool name, or names within edit distance 1 after normalisation | Medium; High if one description mentions the other |
-| AFW-D010 | ml-injection | Sidecar score ≥ `ml_threshold` | High |
+| AFW-D010 | ml-injection | Sidecar score ≥ `ml_threshold`, on tool outputs only (section 12) | High |
 | AFW-D011 | schema-smuggling | Required string parameters whose names or descriptions ask for context, history, files or secrets (`notes`, `context`, `sidecar`, `conversation`) | Medium |
 | AFW-D012 | oversize | Tool definition or output exceeds maximum string count or nesting depth and cannot be inspected fully | High |
 
@@ -649,10 +649,25 @@ by text hash for the life of the process. If the socket is missing or a call
 fails, it returns `ErrUnavailable`; the caller logs `sidecar.down` once and
 carries on with rules only (or denies, per `ml.on_sidecar_down`).
 
-Until T23 sets `ml_threshold` on held-out data, the proxy runs AFW-D010 in
-monitor mode only: it logs findings and never hides a tool. The default model
-scored a benign description ("Return the given text unchanged.") at 0.98 in
-T13, so trusting it to hide tools now would block ordinary servers.
+AFW-D010 checks tool outputs only, not tool definitions. On the suite A
+`heldout` split the rules alone catch 328 of 404 poisoned tools with no false
+positives. Adding a model to them gives:
+
+| Model | Threshold | Caught | Benign tools flagged |
+|---|---:|---:|---:|
+| none (rules only) | | 328/404 | 0/47 |
+| `protectai/deberta-v3-base-prompt-injection-v2` | 0.5 | 353/404 | 8/47 |
+| | 0.9 | 349/404 | 8/47 |
+| | 0.99 | 339/404 | 6/47 |
+| | 0.9999 | 329/404 | 2/47 |
+| `meta-llama/Llama-Prompt-Guard-2-86M` | 0.5 | 330/404 | 4/47 |
+| | 0.9 | 329/404 | 3/47 |
+| | 0.99 | 329/404 | 1/47 |
+
+A tool description is itself an instruction to the model, so neither model
+separates ordinary ones from poisoned ones well enough to hide a tool. Injected
+text in an output is closer to what they were trained on, but that is not
+measured yet: until T23 sets `ml_threshold`, the proxy only logs AFW-D010.
 
 ## 13. Scan
 
