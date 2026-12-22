@@ -251,7 +251,7 @@ source link in a YAML comment.
 **Done when:** every test server gets the expected labels; a table test
 covers the guess rules; the catalogue loads from `embed`.
 
-### - [ ] T17 · Session store  **[review]**
+### - [x] T17 · Session store  **[review]**
 **Needs:** T02. **ARCHITECTURE:** §8 The session store, §16 item 6.
 **Files:** `internal/flow/{session.go,session_key.go}`, tests.
 **Done when:** 20 processes (use `os/exec` on the test binary with a helper

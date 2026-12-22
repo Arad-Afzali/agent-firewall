@@ -510,16 +510,31 @@ treats them as egress.
 
 ### The session store
 
-The **session key** is the parent PID of `afw proxy`, which is the client
-process when `afw install` wrote the config. `AFW_SESSION`, if set, replaces
-it. A reused PID could inherit an old session's flags; that errs on the strict
-side, and stale files are cleaned up (below), so the key stays this simple.
+The **session key** is `pid-<n>`, the parent PID of `afw proxy`, which is the
+client process when `afw install` wrote the config. `AFW_SESSION`, if set,
+replaces it with `s-<name>` (up to 64 letters, digits, `.`, `_`, `-`); the
+prefixes keep a name that is a number apart from a PID. A reused PID could
+inherit an old session's flags; that errs on the strict side, and stale files
+are cleaned up (below), so the key stays this simple. A client that starts each
+server through its own shell gives every proxy a different parent, and then
+flags are not shared: set `AFW_SESSION` there.
 
 `sessions/<key>.json` holds the `State` from section 4. Each `Mark` takes an
-exclusive `flock` on the file, reads, sets the flag, appends the event, writes
-atomically, unlocks. Flags only go from false to true, so concurrent proxies
-cannot undo each other. Files whose client process is gone are deleted by the
-next `afw` start.
+exclusive `flock` on the sessions folder (`sessions/.sessions.lock`), reads,
+sets the flag, adds the event, writes atomically, unlocks. The lock is one per
+folder because a lock per session would have to be deleted with the session,
+and two processes could then lock two different files. Flags only go from false
+to true, so concurrent proxies cannot undo each other.
+
+- Each proxy also remembers the flags it has seen, from before `Mark` touches
+  the file. A deleted or older file is brought up to date, not believed.
+- A file is written only once a flag is up, always with its cause. Anything
+  else (damaged, empty, a flag without an event) is an error, and the caller
+  fails closed.
+- One event per server, tool and rule, at most 100 per flag, oldest kept.
+- `pid-` files whose client process is gone are deleted by the next `afw`
+  start. `s-` files stay, and so do their flags: use a new name for a new
+  session.
 
 ### When flags are set
 
