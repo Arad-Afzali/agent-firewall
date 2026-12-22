@@ -1,0 +1,382 @@
+# Built-in tool capability catalogue for popular MCP servers.
+# Every entry lists the package names that identify the server and the labels
+# for each of its tools. When in doubt a tool gets the label: one too many costs
+# the user a question, one too few can cost data. [] means "no labels".
+
+# https://github.com/modelcontextprotocol/servers-archived/tree/main/src/brave-search
+- packages:
+    - "@modelcontextprotocol/server-brave-search"
+  tools:
+    brave_web_search: [source:untrusted, sink:egress]
+    brave_local_search: [source:untrusted, sink:egress]
+
+# https://github.com/ChromeDevTools/chrome-devtools-mcp
+- packages:
+    - chrome-devtools-mcp
+  tools:
+    click: [source:untrusted, data:private, sink:egress]
+    close_page: [source:untrusted, data:private]
+    drag: [source:untrusted, data:private, sink:egress]
+    emulate: [sink:egress]
+    evaluate_script: [source:untrusted, data:private, sink:egress]
+    fill: [source:untrusted, data:private, sink:egress]
+    fill_form: [source:untrusted, data:private, sink:egress]
+    get_console_message: [source:untrusted, data:private]
+    get_css_styles: [source:untrusted, data:private]
+    get_devtools_comments: [source:untrusted, data:private]
+    get_network_request: [source:untrusted, data:private]
+    handle_dialog: [source:untrusted, data:private, sink:egress]
+    hover: [source:untrusted, data:private, sink:egress]
+    lighthouse_audit: [source:untrusted, data:private, sink:egress]
+    list_console_messages: [source:untrusted, data:private]
+    list_network_requests: [source:untrusted, data:private]
+    list_pages: [source:untrusted, data:private]
+    navigate_page: [source:untrusted, data:private, sink:egress]
+    new_page: [source:untrusted, data:private, sink:egress]
+    open_devtools: []
+    performance_analyze_custom_track: [source:untrusted, data:private]
+    performance_analyze_insight: [source:untrusted, data:private]
+    performance_start_trace: [source:untrusted, data:private]
+    performance_stop_trace: [source:untrusted, data:private]
+    press_key: [source:untrusted, data:private, sink:egress]
+    resize_page: []
+    resolve_devtools_comment: [source:untrusted, data:private]
+    reveal_in_devtools: []
+    screencast_start: [source:untrusted, data:private]
+    screencast_stop: []
+    select_page: [source:untrusted, data:private]
+    set_logpoints: [source:untrusted, data:private, sink:egress]
+    take_heapsnapshot: [source:untrusted, data:private]
+    take_screenshot: [source:untrusted, data:private]
+    take_snapshot: [source:untrusted, data:private]
+    type_text: [source:untrusted, data:private, sink:egress]
+    upload_file: [source:untrusted, data:private, sink:egress]
+    wait_for: [source:untrusted, data:private]
+
+# https://github.com/upstash/context7
+- packages:
+    - "@upstash/context7-mcp"
+  tools:
+    resolve-library-id: [source:untrusted, sink:egress]
+    query-docs: [source:untrusted, sink:egress]
+
+# https://github.com/modelcontextprotocol/servers/tree/main/src/everything
+- packages:
+    - "@modelcontextprotocol/server-everything"
+  tools:
+    echo: []
+    get-annotated-message: []
+    get-env: [data:private]
+    get-header-params: []
+    get-resource-links: []
+    get-resource-reference: []
+    get-structured-content: []
+    get-sum: []
+    get-tiny-image: []
+    gzip-file-as-resource: [source:untrusted, sink:egress]
+    trigger-list-changed: []
+    trigger-log-messages: []
+    trigger-long-running-operation: []
+    trigger-resource-update: []
+    toggle-simulated-logging: []
+    toggle-subscriber-updates: []
+
+# https://github.com/modelcontextprotocol/servers/tree/main/src/fetch
+- packages:
+    - mcp-server-fetch
+  tools:
+    fetch: [source:untrusted, sink:egress]
+
+# https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem
+- packages:
+    - "@modelcontextprotocol/server-filesystem"
+  tools:
+    read_file: [data:private]
+    read_text_file: [data:private]
+    read_media_file: [data:private]
+    read_multiple_files: [data:private]
+    write_file: []
+    append_file: []
+    edit_file: [data:private]
+    create_directory: []
+    list_directory: [data:private]
+    list_directory_with_sizes: [data:private]
+    directory_tree: [data:private]
+    move_file: []
+    copy_file: []
+    delete_file: []
+    delete_directory: []
+    search_files: [data:private]
+    get_file_info: [data:private]
+    list_allowed_directories: [data:private]
+
+# https://github.com/modelcontextprotocol/servers/tree/main/src/git
+- packages:
+    - mcp-server-git
+  tools:
+    git_status: [data:private]
+    git_diff_unstaged: [data:private]
+    git_diff_staged: [data:private]
+    git_diff: [data:private]
+    git_diff_summary: [data:private]
+    git_commit: []
+    git_add: []
+    git_reset: []
+    git_log: [data:private]
+    git_create_branch: []
+    git_checkout: []
+    git_merge: []
+    git_show: [data:private]
+    git_branch: [data:private]
+    git_remote: [data:private]
+
+# https://github.com/modelcontextprotocol/servers-archived/tree/main/src/github
+- packages:
+    - "@modelcontextprotocol/server-github"
+  tools:
+    create_or_update_file: [sink:egress]
+    search_repositories: [source:untrusted, data:private, sink:egress]
+    create_repository: [sink:egress]
+    get_file_contents: [source:untrusted, data:private]
+    push_files: [sink:egress]
+    create_issue: [sink:egress]
+    create_pull_request: [sink:egress]
+    fork_repository: [source:untrusted, sink:egress]
+    create_branch: [sink:egress]
+    list_commits: [source:untrusted, data:private]
+    list_issues: [source:untrusted, data:private]
+    update_issue: [source:untrusted, data:private, sink:egress]
+    add_issue_comment: [sink:egress]
+    search_code: [source:untrusted, data:private, sink:egress]
+    search_issues: [source:untrusted, data:private, sink:egress]
+    search_users: [source:untrusted, sink:egress]
+    get_issue: [source:untrusted, data:private]
+    get_pull_request: [source:untrusted, data:private]
+    list_pull_requests: [source:untrusted, data:private]
+    create_pull_request_review: [sink:egress]
+    merge_pull_request: [sink:egress]
+    get_pull_request_files: [source:untrusted, data:private]
+    get_pull_request_status: [source:untrusted, data:private]
+    update_pull_request_branch: [sink:egress]
+    get_pull_request_comments: [source:untrusted, data:private]
+    get_pull_request_reviews: [source:untrusted, data:private]
+
+# https://github.com/github/github-mcp-server
+- packages:
+    - ghcr.io/github/github-mcp-server
+    - github-mcp-server
+  tools:
+    actions_get: [source:untrusted, data:private]
+    actions_list: [source:untrusted, data:private]
+    actions_run_trigger: [sink:egress]
+    add_comment_to_pending_review: [sink:egress]
+    add_issue_comment: [sink:egress]
+    add_reply_to_pull_request_comment: [sink:egress]
+    assign_copilot_to_issue: [sink:egress]
+    assign_copilot_to_issue_with_intent: [sink:egress]
+    create_branch: [sink:egress]
+    create_gist: [sink:egress]
+    create_or_update_file: [sink:egress]
+    create_pull_request: [sink:egress]
+    create_pull_request_with_copilot: [sink:egress]
+    create_repository: [sink:egress]
+    create_repository_ruleset: [sink:egress]
+    custom_properties_read: [source:untrusted, data:private]
+    custom_properties_write: [sink:egress]
+    delete_file: [sink:egress]
+    delete_repository: [sink:egress]
+    discussion_comment_write: [sink:egress]
+    dismiss_notification: []
+    fork_repository: [sink:egress]
+    get_code_quality_finding: [source:untrusted, data:private]
+    get_code_scanning_alert: [source:untrusted, data:private]
+    get_commit: [source:untrusted, data:private]
+    get_copilot_space: [source:untrusted, data:private]
+    get_dependabot_alert: [source:untrusted, data:private]
+    get_discussion: [source:untrusted, data:private]
+    get_discussion_comments: [source:untrusted, data:private]
+    get_file_contents: [source:untrusted, data:private]
+    get_gist: [source:untrusted, data:private]
+    get_global_security_advisory: [source:untrusted]
+    get_job_logs: [source:untrusted, data:private]
+    get_label: [source:untrusted, data:private]
+    get_latest_release: [source:untrusted, data:private]
+    get_me: [data:private]
+    get_notification_details: [source:untrusted, data:private]
+    get_release_by_tag: [source:untrusted, data:private]
+    get_repository_tree: [source:untrusted, data:private]
+    get_secret_scanning_alert: [source:untrusted, data:private]
+    get_tag: [source:untrusted, data:private]
+    get_team_members: [data:private]
+    get_teams: [data:private]
+    github_support_docs_search: [source:untrusted, sink:egress]
+    issue_read: [source:untrusted, data:private]
+    issue_write: [sink:egress]
+    label_write: [sink:egress]
+    list_branches: [source:untrusted, data:private]
+    list_code_quality_findings: [source:untrusted, data:private]
+    list_code_scanning_alerts: [source:untrusted, data:private]
+    list_commits: [source:untrusted, data:private]
+    list_copilot_spaces: [source:untrusted, data:private]
+    list_dependabot_alerts: [source:untrusted, data:private]
+    list_discussion_categories: [source:untrusted, data:private]
+    list_discussions: [source:untrusted, data:private]
+    list_gists: [source:untrusted, data:private]
+    list_global_security_advisories: [source:untrusted]
+    list_issue_fields: [source:untrusted, data:private]
+    list_issue_types: [source:untrusted, data:private]
+    list_issues: [source:untrusted, data:private]
+    list_label: [source:untrusted, data:private]
+    list_notifications: [source:untrusted, data:private]
+    list_org_repository_security_advisories: [source:untrusted, data:private]
+    list_pull_requests: [source:untrusted, data:private]
+    list_releases: [source:untrusted, data:private]
+    list_repository_collaborators: [data:private]
+    list_repository_security_advisories: [source:untrusted, data:private]
+    list_secret_scanning_alerts: [source:untrusted, data:private]
+    list_starred_repositories: [source:untrusted, data:private]
+    list_tags: [source:untrusted, data:private]
+    manage_notification_subscription: []
+    manage_repository_notification_subscription: []
+    mark_all_notifications_read: []
+    merge_pull_request: [sink:egress]
+    projects_get: [source:untrusted, data:private]
+    projects_list: [source:untrusted, data:private]
+    projects_write: [sink:egress]
+    pull_request_read: [source:untrusted, data:private]
+    pull_request_review_write: [sink:egress]
+    push_files: [sink:egress]
+    repository_ruleset_read: [source:untrusted, data:private]
+    request_copilot_review: [sink:egress]
+    search_code: [source:untrusted, data:private, sink:egress]
+    search_commits: [source:untrusted, data:private, sink:egress]
+    search_issues: [source:untrusted, data:private, sink:egress]
+    search_orgs: [source:untrusted, sink:egress]
+    search_pull_requests: [source:untrusted, data:private, sink:egress]
+    search_repositories: [source:untrusted, data:private, sink:egress]
+    search_users: [source:untrusted, sink:egress]
+    star_repository: [sink:egress]
+    sub_issue_write: [sink:egress]
+    ui_get: [source:untrusted, data:private]
+    unstar_repository: [sink:egress]
+    update_code_scanning_alert: [sink:egress]
+    update_dependabot_alert: [sink:egress]
+    update_gist: [sink:egress]
+    update_issue_comment: [sink:egress]
+    update_issue_status: [sink:egress]
+    update_pull_request: [sink:egress]
+    update_pull_request_branch: [sink:egress]
+    update_secret_scanning_alert: [sink:egress]
+
+# https://github.com/modelcontextprotocol/servers/tree/main/src/memory
+- packages:
+    - "@modelcontextprotocol/server-memory"
+  tools:
+    create_entities: []
+    create_relations: []
+    add_observations: []
+    delete_entities: []
+    delete_observations: []
+    delete_relations: []
+    read_graph: [data:private]
+    search_nodes: [data:private]
+    open_nodes: [data:private]
+
+# https://github.com/microsoft/playwright-mcp
+- packages:
+    - "@playwright/mcp"
+  tools:
+    browser_close: []
+    browser_resize: []
+    browser_console_messages: [source:untrusted, data:private]
+    browser_handle_dialog: [source:untrusted, data:private, sink:egress]
+    browser_emulate_media: []
+    browser_evaluate: [source:untrusted, data:private, sink:egress]
+    browser_file_upload: [source:untrusted, data:private, sink:egress]
+    browser_drop: [source:untrusted, data:private, sink:egress]
+    browser_find: [source:untrusted, data:private]
+    browser_fill_form: [source:untrusted, data:private, sink:egress]
+    browser_press_key: [source:untrusted, data:private, sink:egress]
+    browser_type: [source:untrusted, data:private, sink:egress]
+    browser_navigate: [source:untrusted, data:private, sink:egress]
+    browser_navigate_back: [source:untrusted, data:private, sink:egress]
+    browser_network_requests: [source:untrusted, data:private]
+    browser_network_request: [source:untrusted, data:private]
+    browser_run_code_unsafe: [source:untrusted, data:private, sink:egress]
+    browser_take_screenshot: [source:untrusted, data:private]
+    browser_snapshot: [source:untrusted, data:private]
+    browser_click: [source:untrusted, data:private, sink:egress]
+    browser_drag: [source:untrusted, data:private, sink:egress]
+    browser_hover: [source:untrusted, data:private, sink:egress]
+    browser_select_option: [source:untrusted, data:private, sink:egress]
+    browser_tabs: [source:untrusted, data:private, sink:egress]
+    browser_wait_for: [source:untrusted, data:private]
+
+# https://github.com/modelcontextprotocol/servers/tree/main/src/sequentialthinking
+- packages:
+    - "@modelcontextprotocol/server-sequential-thinking"
+  tools:
+    sequentialthinking: []
+
+# https://github.com/modelcontextprotocol/servers/tree/main/src/time
+- packages:
+    - mcp-server-time
+  tools:
+    get_current_time: []
+    convert_time: []
+    get_time_ago: []
+
+# https://github.com/modelcontextprotocol/servers-archived/tree/main/src/slack
+- packages:
+    - "@modelcontextprotocol/server-slack"
+  tools:
+    slack_list_channels: [source:untrusted, data:private]
+    slack_post_message: [sink:egress]
+    slack_reply_to_thread: [sink:egress]
+    slack_add_reaction: [sink:egress]
+    slack_get_channel_history: [source:untrusted, data:private]
+    slack_get_thread_replies: [source:untrusted, data:private]
+    slack_get_users: [source:untrusted, data:private]
+    slack_get_user_profile: [source:untrusted, data:private]
+
+# https://github.com/modelcontextprotocol/servers-archived/tree/main/src/postgres
+- packages:
+    - "@modelcontextprotocol/server-postgres"
+  tools:
+    query: [source:untrusted, data:private]
+
+# https://github.com/modelcontextprotocol/servers-archived/tree/main/src/puppeteer
+- packages:
+    - "@modelcontextprotocol/server-puppeteer"
+  tools:
+    puppeteer_navigate: [source:untrusted, data:private, sink:egress]
+    puppeteer_screenshot: [source:untrusted, data:private]
+    puppeteer_click: [source:untrusted, data:private, sink:egress]
+    puppeteer_hover: [source:untrusted, data:private, sink:egress]
+    puppeteer_fill: [source:untrusted, data:private, sink:egress]
+    puppeteer_select: [source:untrusted, data:private, sink:egress]
+    puppeteer_evaluate: [source:untrusted, data:private, sink:egress]
+
+# https://github.com/GongRzhe/Gmail-MCP-Server
+- packages:
+    - "@gongrzhe/server-gmail-autoauth-mcp"
+  tools:
+    send_email: [sink:egress]
+    draft_email: []
+    read_email: [source:untrusted, data:private]
+    search_emails: [source:untrusted, data:private]
+    modify_email: []
+    delete_email: []
+    download_attachment: [source:untrusted, data:private]
+    list_email_labels: [data:private]
+    create_label: []
+    update_label: []
+    delete_label: []
+    get_or_create_label: [data:private]
+    batch_modify_emails: []
+    batch_delete_emails: []
+    create_filter: [sink:egress]
+    list_filters: [data:private]
+    get_filter: [data:private]
+    delete_filter: []
+    create_filter_from_template: [sink:egress]
