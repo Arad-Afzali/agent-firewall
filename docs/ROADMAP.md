@@ -258,11 +258,11 @@ covers the guess rules; the catalogue loads from `embed`.
 flag) marking at once leave a file with both flags and every event; flags
 never go back to false; stale files for dead PIDs are removed.
 
-### - [ ] T18 · Decide  **[review]**
+### - [x] T18 · Decide  **[review]**
 **Needs:** T15, T16, T17. **ARCHITECTURE:** §8 Decide, §9 Deny.
-**Files:** `internal/flow/{decide.go,args.go,secrets.go,approvals.go}`,
+**Files:** `internal/flow/{decide.go,args.go,roots.go,hosts.go,secrets.go,approvals.go,gate.go}`,
 `cmd/afw/allow.go`, tests.
-**Build:** `Decide` with the five steps in order; argument checks (paths,
+**Build:** `Decide` with its checks in order; argument checks (paths,
 secrets, hosts) that walk nested JSON; approval files from `afw allow`
 (one use, 10 minutes).
 **Done when:** a table test with at least 25 cases covers each rule and the

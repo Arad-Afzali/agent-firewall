@@ -60,5 +60,7 @@ Stated in the README too, so no one relies on it for these:
 - **Remote servers** (Streamable HTTP, SSE) are not covered in v0.1.
 - **The user can approve an attack.** Ask shows what will happen; it cannot
   make the choice.
+- **An agent with a shell can go around `afw`.** It can use `curl`, or fake a
+  terminal and run `afw allow`. `afw` only guards MCP calls.
 - **Clients not started through `afw install`** may run servers directly; the
   proxy only sees servers it wraps.

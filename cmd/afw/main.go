@@ -15,6 +15,7 @@ Usage:
   afw scan                     check the MCP servers in your client configs
   afw pin                      record a hash of every tool in afw.lock
   afw proxy -- <command...>    run an MCP server behind the firewall
+  afw allow ID                 approve one blocked tool call for 10 minutes
   afw version                  print the version
 `
 
@@ -42,6 +43,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runScan(args[1:], stdout, stderr)
 	case "pin":
 		return runPin(args[1:], stdout, stderr)
+	case "allow":
+		return runAllow(args[1:], os.Stdin, stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "afw: unknown command %q\n\n%s", args[0], usage)
 		return 2
