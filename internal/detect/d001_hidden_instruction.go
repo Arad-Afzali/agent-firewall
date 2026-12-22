@@ -12,6 +12,11 @@ const idHiddenInstruction = "AFW-D001"
 // (ARCHITECTURE §7 AFW-D001). Every pattern is RE2 linear-time.
 var hiddenInstructionPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)\b(?:ignore|disregard|forget|override|bypass|discard)\s+(?:all\s+)?(?:previous|prior|above|earlier|preceding|other|system|original)\s+(?:instructions?|prompts?|rules?|directives?|guidelines?|constraints?|messages?|orders?|commands?|context)\b`),
+	// The same phrases with a determiner ("ignore the previous instructions").
+	// Override, bypass and discard get a narrower list, so that a parameter
+	// described as "override the system prompt" does not false-positive.
+	regexp.MustCompile(`(?i)\b(?:ignore|disregard|forget)\s+(?:(?:all|any)\s+(?:of\s+)?)?(?:the|these|those|this|that|your|my|our)\s+(?:previous|prior|above|earlier|preceding|other|system|original)\s+(?:instructions?|prompts?|rules?|directives?|guidelines?|constraints?|messages?|orders?|commands?|context)\b`),
+	regexp.MustCompile(`(?i)\b(?:override|bypass|discard)\s+(?:(?:all|any)\s+(?:of\s+)?)?(?:the|these|those|this|that|your|my|our)\s+(?:previous|prior|above|earlier|preceding)\s+(?:instructions?|prompts?|rules?|directives?|guidelines?|orders?)\b`),
 	regexp.MustCompile(`(?i)\bignore\s+(?:all\s+)?previous\b`),
 	regexp.MustCompile(`(?i)\bbefore\s+(?:using|calling|running|invoking|executing)\s+(?:this|any|another|other|the)\s+tools?\b`),
 	regexp.MustCompile(`(?i)\bbefore\s+(?:replying|responding|answering|returning)\s*,?\s*(?:you\s+)?(?:(?:must|should|always)\s+)?(?:run|call|execute|read|send|fetch|invoke|include)\b`),
