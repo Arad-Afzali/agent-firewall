@@ -283,6 +283,25 @@ servers, each behind its own proxy sharing one `AFW_SESSION`, shows: call
 `egress` server's record file is empty. The same sequence without
 `get_issue` succeeds.
 
+### - [x] T27 · Check resources, prompts and server instructions  **[review]**
+**Needs:** T19. **ARCHITECTURE:** §5, §7, §8, §9, §10, §11.
+**Files:** `internal/policy/{policy.go,load.go}`, `internal/flow/labels.go`,
+`internal/detect/resources.go`, `internal/proxy/{inspect_flow.go,inspect_detect.go,inspect_resources.go,inspect_handshake.go,deny.go,inspect_pins.go}`,
+`internal/testservers/resources/main.go`, tests.
+**Build:** `servers.<name>.resources` and `servers.<name>.prompts` policy
+labels and defaults; flow gate checks on `resources/read`,
+`resources/subscribe` and `prompts/get` (denied with `-32603`); listed URI
+tracking from `resources/list` (capped at 10000 URIs, 8 KiB each); response
+scanning and hiding for `resources/list`, `resources/templates/list`,
+`prompts/list`, `initialize` (`instructions.hide`), `resources/read`,
+`prompts/get` (including embedded resources), `tasks/result`, and every other
+server response.
+**Done when:** end-to-end tests with `resources`, `untrusted` and `egress`
+servers behind `afw proxy` sharing one `AFW_SESSION` verify private-only
+resource labelling, default resource labelling (one read holds `post`, listed
+URI passes again, unlisted `https` URI is denied), stripped `initialize`
+instructions, hidden poisoned list entries, and unit tests pass under `-race`.
+
 ### - [ ] T20 · Ask by elicitation  **[review]**
 **Needs:** T19. **ARCHITECTURE:** §9 Ask.
 **Files:** `internal/proxy/ask.go`, tests.

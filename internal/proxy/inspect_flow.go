@@ -39,9 +39,10 @@ type listedToolEntry struct {
 	hidden bool
 }
 
-// FlowInspector runs static detectors on tools/list and tools/call responses,
-// enforces the flow engine on tools/call requests, and updates the session
-// store. It is safe for concurrent use by both pumps.
+// FlowInspector runs static detectors on server responses (tools, resources,
+// prompts, instructions, and other methods), enforces the flow engine on
+// client requests, and updates the session store. It is safe for concurrent
+// use by both pumps.
 type FlowInspector struct {
 	cfg       FlowConfig
 	policy    *policy.Policy
@@ -51,8 +52,9 @@ type FlowInspector struct {
 	gate      *flow.Gate
 	session   string
 
-	mu    sync.RWMutex
-	tools map[string]listedToolEntry
+	mu         sync.RWMutex
+	tools      map[string]listedToolEntry
+	listedURIs map[string]struct{}
 }
 
 // NewFlowInspector validates cfg, copies cfg.Policy with its mode aligned to
@@ -112,43 +114,62 @@ func NewFlowInspector(cfg FlowConfig) (*FlowInspector, error) {
 		Session:   session,
 	}
 	return &FlowInspector{
-		cfg:       cfg,
-		policy:    p,
-		hideAt:    hideAt,
-		detectors: ds,
-		labeler:   labeler,
-		gate:      gate,
-		session:   session,
-		tools:     map[string]listedToolEntry{},
+		cfg:        cfg,
+		policy:     p,
+		hideAt:     hideAt,
+		detectors:  ds,
+		labeler:    labeler,
+		gate:       gate,
+		session:    session,
+		tools:      map[string]listedToolEntry{},
+		listedURIs: map[string]struct{}{},
 	}, nil
 }
 
-// ClientToServer checks every tools/call request against the flow gate and
-// drops tools/call notifications in enforce mode.
+// ClientToServer checks tools/call, resources/read, resources/subscribe and
+// prompts/get requests against the flow gate, and drops notifications for
+// those methods in enforce mode.
 func (f *FlowInspector) ClientToServer(ctx context.Context, m *jsonrpc.Message) Decision {
-	if m.Method != "tools/call" {
+	switch m.Method {
+	case "tools/call", "resources/read", "resources/subscribe", "prompts/get":
+	default:
 		return Decision{}
 	}
 	if m.Kind() == jsonrpc.Notification {
-		// A notification has no id so response checks would never run, yet a
-		// server might still execute the tool.
-		if f.cfg.Mode == Monitor {
-			f.logEvent(audit.Event{
-				Event:  "frame.drop",
-				Detail: "monitor: tools/call notification without id would be dropped",
-			})
-			return Decision{}
-		}
-		f.logEvent(audit.Event{
-			Event:  "frame.drop",
-			Detail: "tools/call notification without id dropped",
-		})
-		return DropMessage()
+		return f.dropNotification(m.Method)
 	}
 	if m.Kind() != jsonrpc.Request {
 		return Decision{}
 	}
+	switch m.Method {
+	case "tools/call":
+		return f.checkToolCallRequest(ctx, m)
+	case "resources/read", "resources/subscribe":
+		return f.checkResourceRequest(ctx, m)
+	case "prompts/get":
+		return f.checkPromptRequest(ctx, m)
+	}
+	return Decision{}
+}
 
+func (f *FlowInspector) dropNotification(method string) Decision {
+	// A notification has no id so response checks would never run, yet a
+	// server might still execute the request.
+	if f.cfg.Mode == Monitor {
+		f.logEvent(audit.Event{
+			Event:  "frame.drop",
+			Detail: "monitor: " + method + " notification without id would be dropped",
+		})
+		return Decision{}
+	}
+	f.logEvent(audit.Event{
+		Event:  "frame.drop",
+		Detail: method + " notification without id dropped",
+	})
+	return DropMessage()
+}
+
+func (f *FlowInspector) checkToolCallRequest(ctx context.Context, m *jsonrpc.Message) Decision {
 	var cp mcp.CallToolParams
 	if json.Unmarshal(m.Params, &cp) != nil {
 		if f.cfg.Mode == Monitor {
@@ -187,21 +208,49 @@ func (f *FlowInspector) ClientToServer(ctx context.Context, m *jsonrpc.Message) 
 	return AnswerWith(denyCallReply(m.ID, res))
 }
 
-// ServerToClient scans tools/list responses and hides poisoned tools, and
-// scans and marks session state on tools/call responses before forwarding.
+// ServerToClient scans server responses, hides poisoned list entries or
+// instructions, and marks session state before forwarding.
 func (f *FlowInspector) ServerToClient(ctx context.Context, m *jsonrpc.Message, req *Pending) Decision {
 	if req == nil || m.Kind() != jsonrpc.Response {
 		return Decision{}
 	}
 	switch req.Method {
 	case "tools/list":
-		if m.Error == nil {
-			return f.checkList(m)
+		if m.Error != nil {
+			return f.checkGenericResponse(ctx, m, req.Method)
 		}
+		return f.checkList(m)
 	case "tools/call":
 		return f.checkCallResponse(ctx, m, req.Tool)
+	case "tasks/result":
+		return f.checkTaskResultResponse(ctx, m)
+	case "resources/list":
+		if m.Error != nil {
+			return f.checkGenericResponse(ctx, m, req.Method)
+		}
+		return f.checkEntryList(ctx, m, "resources", "resource", req.Method, true)
+	case "resources/templates/list":
+		if m.Error != nil {
+			return f.checkGenericResponse(ctx, m, req.Method)
+		}
+		return f.checkEntryList(ctx, m, "resourceTemplates", "resource template", req.Method, false)
+	case "prompts/list":
+		if m.Error != nil {
+			return f.checkGenericResponse(ctx, m, req.Method)
+		}
+		return f.checkEntryList(ctx, m, "prompts", "prompt", req.Method, false)
+	case "resources/read":
+		return f.checkResourceReadResponse(ctx, m)
+	case "prompts/get":
+		return f.checkPromptGetResponse(ctx, m)
+	case "initialize":
+		if m.Error != nil {
+			return f.checkGenericResponse(ctx, m, req.Method)
+		}
+		return f.checkInitializeResponse(ctx, m)
+	default:
+		return f.checkGenericResponse(ctx, m, req.Method)
 	}
-	return Decision{}
 }
 
 func (f *FlowInspector) lookupTool(name string) (tool mcp.Tool, hidden, unlisted bool) {
@@ -240,7 +289,12 @@ func clonePolicy(p *policy.Policy) *policy.Policy {
 		for tool, l := range srv.Labels {
 			labels[tool] = slices.Clone(l)
 		}
-		cp.Servers[name] = policy.Server{Roots: slices.Clone(srv.Roots), Labels: labels}
+		cp.Servers[name] = policy.Server{
+			Roots:     slices.Clone(srv.Roots),
+			Labels:    labels,
+			Resources: slices.Clone(srv.Resources),
+			Prompts:   slices.Clone(srv.Prompts),
+		}
 	}
 	return &cp
 }

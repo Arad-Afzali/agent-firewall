@@ -340,6 +340,14 @@ func (l *loader) loadServers(n *yaml.Node, p *Policy) error {
 				var err error
 				srv.Labels, err = l.loadLabels(vNode, joinKey(prefix, "labels"))
 				return err
+			case "resources":
+				var err error
+				srv.Resources, err = l.loadLabelList(vNode, joinKey(prefix, "resources"))
+				return err
+			case "prompts":
+				var err error
+				srv.Prompts, err = l.loadLabelList(vNode, joinKey(prefix, "prompts"))
+				return err
 			default:
 				return l.err(kNode, "unknown key %q", joinKey(prefix, key))
 			}
@@ -389,7 +397,7 @@ func (l *loader) loadLabels(n *yaml.Node, key string) (map[string][]string, erro
 		if strings.TrimSpace(tool) == "" {
 			return l.err(kn, "%s: tool name must not be empty", key)
 		}
-		labels, err := l.loadToolLabels(val, joinKey(key, tool))
+		labels, err := l.loadLabelList(val, joinKey(key, tool))
 		if err != nil {
 			return err
 		}
@@ -399,7 +407,7 @@ func (l *loader) loadLabels(n *yaml.Node, key string) (map[string][]string, erro
 	return out, err
 }
 
-func (l *loader) loadToolLabels(n *yaml.Node, key string) ([]string, error) {
+func (l *loader) loadLabelList(n *yaml.Node, key string) ([]string, error) {
 	if isNull(n) {
 		return nil, l.err(n, "%s: must be a list of labels, not null (use [] for no labels)", key)
 	}

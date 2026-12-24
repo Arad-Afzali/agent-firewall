@@ -23,16 +23,23 @@ const DefaultProtocolVersion = "2025-06-18"
 // isError set, as MCP asks for tool failures.
 type Handler func(args json.RawMessage) (mcp.CallToolResult, error)
 
+// MethodHandler handles a custom JSON-RPC method request. A returned error
+// becomes a JSON-RPC error response with code -32602.
+type MethodHandler func(params json.RawMessage) (any, error)
+
 // Server holds the registered tools and answers requests.
 type Server struct {
 	name, version string
 	pageSize      int
 	afterList     func(s *Server, n int)
+	instructions  string
+	capabilities  json.RawMessage
 
 	mu       sync.Mutex
 	order    []string
 	tools    map[string]mcp.Tool
 	handlers map[string]Handler
+	methods  map[string]MethodHandler
 	lists    int
 	out      *jsonrpc.Writer
 }
@@ -50,14 +57,33 @@ func WithPageSize(n int) Option { return func(s *Server) { s.pageSize = n } }
 // runs on the serve loop, so it may call SetTool and Notify.
 func WithAfterList(f func(s *Server, n int)) Option { return func(s *Server) { s.afterList = f } }
 
+// WithInstructions sets the instructions string returned in initialize.
+func WithInstructions(text string) Option { return func(s *Server) { s.instructions = text } }
+
+// WithCapabilities overrides the capabilities object returned in initialize.
+func WithCapabilities(raw json.RawMessage) Option { return func(s *Server) { s.capabilities = raw } }
+
 // New returns a server that reports the given name and version.
 func New(name, version string, opts ...Option) *Server {
-	s := &Server{name: name, version: version,
-		tools: map[string]mcp.Tool{}, handlers: map[string]Handler{}}
+	s := &Server{
+		name:     name,
+		version:  version,
+		tools:    map[string]mcp.Tool{},
+		handlers: map[string]Handler{},
+		methods:  map[string]MethodHandler{},
+	}
 	for _, o := range opts {
 		o(s)
 	}
 	return s
+}
+
+// AddMethod registers a handler for a JSON-RPC request method other than the
+// built-in ones.
+func (s *Server) AddMethod(method string, h MethodHandler) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.methods[method] = h
 }
 
 // AddTool registers a tool, or replaces one with the same name.
@@ -146,10 +172,15 @@ func (s *Server) handle(m *jsonrpc.Message) error {
 		if p.ProtocolVersion == "" {
 			p.ProtocolVersion = DefaultProtocolVersion
 		}
+		caps := s.capabilities
+		if len(caps) == 0 {
+			caps = json.RawMessage(`{"tools":{"listChanged":true}}`)
+		}
 		return s.reply(m.ID, mcp.InitializeResult{
 			ProtocolVersion: p.ProtocolVersion,
-			Capabilities:    json.RawMessage(`{"tools":{"listChanged":true}}`),
+			Capabilities:    caps,
 			ServerInfo:      mcp.ServerInfo{Name: s.name, Version: s.version},
+			Instructions:    s.instructions,
 		})
 	case "ping":
 		return s.reply(m.ID, struct{}{})
@@ -157,6 +188,16 @@ func (s *Server) handle(m *jsonrpc.Message) error {
 		return s.list(m)
 	case "tools/call":
 		return s.call(m)
+	}
+	s.mu.Lock()
+	mh, ok := s.methods[m.Method]
+	s.mu.Unlock()
+	if ok {
+		res, err := mh(m.Params)
+		if err != nil {
+			return s.fail(m.ID, -32602, err.Error())
+		}
+		return s.reply(m.ID, res)
 	}
 	return s.fail(m.ID, -32601, "method not found: "+m.Method)
 }

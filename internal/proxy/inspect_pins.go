@@ -201,7 +201,7 @@ func (p *PinInspector) ServerToClient(_ context.Context, m *jsonrpc.Message, req
 	delete(p.cursors, req.ID.Key())
 	p.mu.Unlock()
 
-	rest, raws, tools, err := splitList(m.Result)
+	rest, raws, tools, err := splitToolList(m.Result)
 	if err != nil {
 		p.log("pin.parse_error", "", "the tools/list result could not be read: "+pin.Sanitize(err.Error(), 200))
 		p.warn("could not read the tools/list result of %s", shellArg(p.cfg.Server))
@@ -217,40 +217,50 @@ func (p *PinInspector) ServerToClient(_ context.Context, m *jsonrpc.Message, req
 	if p.cfg.Mode == Monitor || len(ev.hide) == 0 {
 		return Decision{}
 	}
-	return filterList(m, rest, raws, func(i int) bool {
+	return filterList(m, rest, "tools", raws, func(i int) bool {
 		_, h := ev.hide[i]
 		return h
 	})
 }
 
-// filterList rebuilds a tools/list response without the entries for which
-// hide(i) is true, preserving kept tools as raw bytes and every other result
-// field unchanged.
-func filterList(m *jsonrpc.Message, rest map[string]json.RawMessage, raws []json.RawMessage, hide func(int) bool) Decision {
+// filterList rebuilds a list response without the entries for which hide(i)
+// is true, preserving kept entries as raw bytes and every other result field
+// unchanged.
+func filterList(m *jsonrpc.Message, rest map[string]json.RawMessage, key string, raws []json.RawMessage, hide func(int) bool) Decision {
 	kept := make([]json.RawMessage, 0, len(raws))
 	for i, r := range raws {
 		if !hide(i) {
 			kept = append(kept, r)
 		}
 	}
-	rest["tools"], _ = json.Marshal(kept)
+	rest[key], _ = json.Marshal(kept)
 	res, err := json.Marshal(rest)
 	if err != nil {
-		return ReplaceWith(errorReply(m.ID, codeInternal, "afw: could not rewrite the tool list"))
+		return ReplaceWith(errorReply(m.ID, codeInternal, "afw: could not rewrite the list"))
 	}
 	return ReplaceWith(&jsonrpc.Message{JSONRPC: m.JSONRPC, ID: m.ID, Result: res})
 }
 
-// splitList decodes a tools/list result. rest holds every result field with
-// the tools array still raw, so the kept tools go out as they came in.
-func splitList(result json.RawMessage) (rest map[string]json.RawMessage, raws []json.RawMessage, tools []mcp.Tool, err error) {
+// splitList decodes a list result whose array is stored under key. rest holds
+// every result field with the entries still raw, so kept entries go out as
+// they came in.
+func splitList(result json.RawMessage, key string) (rest map[string]json.RawMessage, raws []json.RawMessage, err error) {
 	if err = json.Unmarshal(result, &rest); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
-	if rest == nil || rest["tools"] == nil {
-		return nil, nil, nil, errors.New("result has no tools array")
+	if rest == nil || rest[key] == nil {
+		return nil, nil, fmt.Errorf("result has no %s array", key)
 	}
-	if err = json.Unmarshal(rest["tools"], &raws); err != nil {
+	if err = json.Unmarshal(rest[key], &raws); err != nil {
+		return nil, nil, err
+	}
+	return rest, raws, nil // null counts as an empty list: Go servers send it
+}
+
+// splitToolList decodes a tools/list result and parses each tool definition.
+func splitToolList(result json.RawMessage) (rest map[string]json.RawMessage, raws []json.RawMessage, tools []mcp.Tool, err error) {
+	rest, raws, err = splitList(result, "tools")
+	if err != nil {
 		return nil, nil, nil, err
 	}
 	tools = make([]mcp.Tool, len(raws))

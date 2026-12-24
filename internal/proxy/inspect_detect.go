@@ -24,7 +24,7 @@ const ruleUndecodable = "undecodable-result"
 // checkList inspects each tool in a tools/list response, remembers every
 // definition and hidden verdict, and removes hidden tools in enforce mode.
 func (f *FlowInspector) checkList(m *jsonrpc.Message) Decision {
-	rest, raws, tools, err := splitList(m.Result)
+	rest, raws, tools, err := splitToolList(m.Result)
 	if err != nil {
 		detail := "tools/list result could not be read: " + pin.Sanitize(err.Error(), 200)
 		if f.cfg.Mode == Monitor {
@@ -70,13 +70,18 @@ func (f *FlowInspector) checkList(m *jsonrpc.Message) Decision {
 	if f.cfg.Mode == Monitor || len(hideIdx) == 0 {
 		return Decision{}
 	}
-	return filterList(m, rest, raws, func(i int) bool { return hideIdx[i] })
+	return filterList(m, rest, "tools", raws, func(i int) bool { return hideIdx[i] })
 }
 
 // hidingFindings runs static detectors on t and returns one finding per rule
 // that reaches or exceeds f.hideAt.
 func (f *FlowInspector) hidingFindings(t mcp.Tool) []detect.Finding {
-	findings := detect.CheckTool(f.detectors, f.cfg.Server, t)
+	return f.dedupHidingFindings(detect.CheckTool(f.detectors, f.cfg.Server, t))
+}
+
+// dedupHidingFindings returns at most one finding per rule for findings at or
+// above f.hideAt.
+func (f *FlowInspector) dedupHidingFindings(findings []detect.Finding) []detect.Finding {
 	var hits []detect.Finding
 	seen := make(map[string]bool)
 	for _, hit := range findings {
@@ -124,27 +129,46 @@ func (f *FlowInspector) checkCallResponse(ctx context.Context, m *jsonrpc.Messag
 	labels := f.labeler.Labels(f.cfg.Server, tool)
 
 	tracker := &markTracker{f: f, tool: toolName}
+	markLabels(ctx, tracker, labels)
+
+	findings, undecodable := f.scanCallResponse(m, toolName)
+	return f.finishOutputResponse(ctx, m, tracker, "tools/call", findings, undecodable, true)
+}
+
+func markLabels(ctx context.Context, tracker *markTracker, labels []flow.Label) {
 	if slices.Contains(labels, flow.SourceUntrusted) {
 		tracker.mark(ctx, flow.SourceUntrusted, "")
 	}
 	if slices.Contains(labels, flow.DataPrivate) {
 		tracker.mark(ctx, flow.DataPrivate, "")
 	}
+}
 
-	findings, undecodable := f.scanCallResponse(m, toolName)
-	taintRules := f.recordOutputFindings(ctx, tracker, toolName, findings, undecodable)
-
+// finishOutputResponse records findings, saves any taint marks, and enforces
+// session-state failure and block mode. When useCallResult is true (tools/call
+// and tasks/result), withheld responses use an isError tool result; otherwise
+// they use a JSON-RPC -32603 error.
+func (f *FlowInspector) finishOutputResponse(
+	ctx context.Context,
+	m *jsonrpc.Message,
+	tracker *markTracker,
+	method string,
+	findings []detect.Finding,
+	undecodable bool,
+	useCallResult bool,
+) Decision {
+	taintRules := f.recordOutputFindings(ctx, tracker, method, findings, undecodable)
 	if tracker.err != nil {
 		if f.cfg.Mode == Monitor {
 			return Decision{}
 		}
-		return ReplaceWith(sessionStateOutputReply(m.ID))
+		return ReplaceWith(withholdSessionStateReply(m.ID, useCallResult))
 	}
 	if f.policy.OnInjectedOutput == policy.InjectedOutputBlock && len(taintRules) > 0 {
 		if f.cfg.Mode == Monitor {
 			return Decision{}
 		}
-		return ReplaceWith(blockedOutputReply(m.ID, taintRules))
+		return ReplaceWith(withholdBlockedReply(m.ID, taintRules, useCallResult))
 	}
 	return Decision{}
 }
@@ -164,7 +188,7 @@ func (f *FlowInspector) scanCallResponse(m *jsonrpc.Message, toolName string) (f
 func (f *FlowInspector) recordOutputFindings(
 	ctx context.Context,
 	tracker *markTracker,
-	toolName string,
+	method string,
 	findings []detect.Finding,
 	undecodable bool,
 ) []string {
@@ -184,7 +208,7 @@ func (f *FlowInspector) recordOutputFindings(
 		}
 		f.logEvent(audit.Event{
 			Event:    "output.flag",
-			Tool:     toolName,
+			Tool:     tracker.tool,
 			Rule:     hit.Rule,
 			Evidence: ev,
 			Detail:   fmt.Sprintf("field %s: %s", sanitizeField(field, 80), hit.Message),
@@ -196,9 +220,9 @@ func (f *FlowInspector) recordOutputFindings(
 	if undecodable {
 		f.logEvent(audit.Event{
 			Event:  "output.flag",
-			Tool:   toolName,
+			Tool:   tracker.tool,
 			Rule:   ruleUndecodable,
-			Detail: "tools/call result could not be decoded and was treated as untrusted",
+			Detail: sanitizeField(method, 80) + " result could not be decoded and was treated as untrusted",
 		})
 		taintRules = append(taintRules, ruleUndecodable)
 		tracker.mark(ctx, flow.SourceUntrusted, ruleUndecodable)

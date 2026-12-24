@@ -82,14 +82,17 @@ func WalkResult(r mcp.CallToolResult, fn func(field, text string)) {
 
 func (w *walker) walkResult(r mcp.CallToolResult) {
 	for i, c := range r.Content {
-		prefix := fmt.Sprintf("content[%d]", i)
-		w.emit(prefix+".text", c.Text) // whatever the type says
-		w.walkContentExtra(prefix, c)
+		w.walkContent(fmt.Sprintf("content[%d]", i), c)
 	}
 	var v any
 	if len(r.StructuredContent) > 0 && json.Unmarshal(r.StructuredContent, &v) == nil {
 		w.walkAny("structuredContent", v, 1)
 	}
+}
+
+func (w *walker) walkContent(prefix string, c mcp.Content) {
+	w.emit(prefix+".text", c.Text) // whatever the type says
+	w.walkContentExtra(prefix, c)
 }
 
 func (w *walker) walkContentExtra(prefix string, c mcp.Content) {
