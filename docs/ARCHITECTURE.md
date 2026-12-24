@@ -67,8 +67,9 @@ uses `flock`); clients Claude Code, Claude Desktop and Cursor. Streamable HTTP
 and Windows come later.
 
 **MCP versions.** The proxy does not negotiate the protocol; it relays
-`initialize` untouched and reads only the message shapes below, which are the
-same in protocol versions `2025-06-18` and `2025-11-25`.
+`initialize` and `server/discover` untouched (aside from stripping poisoned
+`instructions`) and reads the message shapes below for protocol versions
+`2025-06-18`, `2025-11-25` and `2026-07-28`.
 
 ## 2. Commands
 
@@ -245,8 +246,12 @@ working directory, then runs two pumps.
 
 **client→server pump** reads the client's stdin line by line:
 - `initialize` request: remember whether the client's last `initialize`
-  declared form elicitation support (needed for ask,
+  declared form elicitation support (needed for legacy ask,
   [section 9](#9-decisions-allow-hide-deny-ask)), forward.
+- Retry of a proxy `input_required` question (enforce mode, before
+  inspection): any client request, whatever its method, whose
+  `params.requestState` is a string starting with `afw-ask-` belongs to the
+  proxy and is never forwarded as received (section 9).
 - `tools/call` request: look up the tool in the last `tools/list` the proxy
   saw, get its labels, ask the flow engine. A `tools/call` for a tool never
   shown in `tools/list` during this session is denied (`unlisted-tool`), even
@@ -254,33 +259,48 @@ working directory, then runs two pumps.
   labels come from the name alone. Allow: forward and record the request in
   the pending table. Deny: do not forward; answer the client directly. Ask:
   see section 9.
-- `resources/read`, `resources/subscribe`, `prompts/get` requests: check the
-  params (missing or non-string `uri`/`name` or undecodable params are refused
-  with `-32602` in enforce), get labels from `ResourceLabels` or
-  `PromptLabels`, and ask the flow engine with `Tool.Name` set to the method
-  and `Args` set to the raw params. Deny is answered with JSON-RPC error
-  `-32603` using the same text and `afw allow` hint as a tool denial; Ask uses
-  elicitation or falls back to that `-32603` error (section 9).
+- `resources/read`, `resources/subscribe`, `subscriptions/listen`,
+  `prompts/get` requests: check the params (missing or non-string `uri`/`name`,
+  or undecodable params; for `subscriptions/listen`, missing or non-object
+  `notifications`, or `resourceSubscriptions` present but not an array of
+  non-empty strings, including `null`, are refused with `-32602` in enforce;
+  absent or empty `resourceSubscriptions` passes with no gate check). Get
+  labels from `ResourceLabels` (for `subscriptions/listen`, the union across
+  all URIs with `listed` computed per URI, and `NoHostCheck` only if every URI
+  is listed and not a web URI) or `PromptLabels`, and ask the flow engine with
+  `Tool.Name` set to the method and `Args` set to `params` with top-level
+  `_meta`, `inputResponses` and `requestState` removed (kept as-is if params
+  cannot be rebuilt), so client metadata such as progress tokens or website
+  addresses does not trip host or secret checks or break approval hashes. Deny
+  is answered with JSON-RPC error `-32603` using the same text and `afw allow`
+  hint as a tool denial; Ask uses `input_required` (for `resources/read` and
+  `prompts/get` on modern requests), legacy elicitation, or falls back to that
+  `-32603` error (section 9).
 - `notifications/cancelled`: if `params.requestId` matches a call currently
   held for elicitation, withdraw that call, cancel the proxy's elicitation
   request, send no reply for the call, and drop the notification (the server
-  never saw the call). Otherwise forward.
-- `tools/call`, `resources/read`, `resources/subscribe` and `prompts/get`
-  notifications (no `id`): dropped in enforce mode and logged as `frame.drop`,
-  because a server may still run them while skipping response checks.
-  Forwarded and logged in monitor mode.
+  never saw the call). Otherwise, if `params.requestId` matches a pending
+  `subscriptions/listen` entry in `c2s`, remove that pending entry and forward
+  the notification.
+- `tools/call`, `resources/read`, `resources/subscribe`,
+  `subscriptions/listen` and `prompts/get` notifications (no `id`): dropped in
+  enforce mode and logged as `frame.drop`, because a server may still run them
+  while skipping response checks. Forwarded and logged in monitor mode.
 - A response to a request the **proxy** has issued (`afw-1` to `afw-<last>`):
   always consume it, even when nothing waits for it any more, never forward.
   Other `afw-` ids are forwarded.
 - Anything else: forward untouched.
 
 **server→client pump** reads the child's stdout line by line:
-- Response whose id is in the pending table as `initialize`: scan
-  `instructions` and every other string. If `instructions` has a finding at or
-  above `detect.hide_at`, remove only the `instructions` field, audit
-  `instructions.hide` per rule, and print one stderr line; a lower finding of
-  a tainting rule, or a tainting finding in any other field, marks the session
-  tainted. Clean responses are forwarded byte for byte.
+- Response whose id is in the pending table as `initialize` or
+  `server/discover`: scan `instructions` and every other string. If
+  `instructions` has a finding at or above `detect.hide_at`, remove only the
+  `instructions` field, audit `instructions.hide` per rule (naming the
+  method), and print one stderr line; a lower finding of a tainting rule, or a
+  tainting finding in any other field, marks the session tainted (and
+  withholds with `-32603` under `on_injected_output: block`). Error responses
+  are scanned like generic responses. Clean responses are forwarded byte for
+  byte.
 - Response whose id is in the pending table as `tools/list`: run pins and
   detectors, remove tools that must be hidden, re-encode, forward.
 - Response pending as `resources/list`, `resources/templates/list` or
@@ -309,17 +329,25 @@ working directory, then runs two pumps.
   `tasks/get`, vendor and future methods, errors included): scan all strings,
   taint on tainting findings or undecodable results, and obey block mode
   (`-32603` when withheld), with no label marks.
-- `notifications/tools/list_changed`: forward. The next `tools/list` result is
-  checked as usual.
+- `notifications/tasks`: carries a tool result, so scan all strings in
+  `params` like a generic response (taint, `output.flag`). If withheld in
+  enforce mode (`on_injected_output: block`, or session state cannot be saved),
+  drop the notification because it has no id to answer. Clean notifications
+  are forwarded byte for byte.
+- `notifications/tools/list_changed` and all other server notifications:
+  forward untouched. The next `tools/list` result is checked as usual.
 - Anything else: forward untouched.
 
 **Pending table.** A map keyed by the id's value (so `1.0` and `1` are the
 same id) holding the method, tool name and time of each forwarded client
-request. Entries leave when their response passes, or after 10 minutes.
-Client ids and server ids are separate namespaces, so there is one table per
-direction. Each table holds at most 4096 entries; a request past that is
-logged as `frame.drop` and, in enforce mode, answered with -32603 instead of
-forwarded.
+request. Entries leave when their response passes, or after 10 minutes, except
+`subscriptions/listen` entries, which do not expire after 10 minutes because
+the call stays open until the server ends it; they leave when their response
+passes or when the client sends `notifications/cancelled` for them (which is
+still forwarded). Client ids and server ids are separate namespaces, so there
+is one table per direction. Each table holds at most 4096 entries
+(`subscriptions/listen` included); a request past that is logged as
+`frame.drop` and, in enforce mode, answered with -32603 instead of forwarded.
 
 **Unmatched responses.** In enforce mode a server response whose id is not
 pending (never asked, already answered, or expired) is dropped and logged as
@@ -697,26 +725,29 @@ path inside a command line, or a link changed after the check.
 
 **Hide.** A poisoned tool, resource, resource template or prompt entry is
 removed from its list response before the client sees it, and poisoned server
-`instructions` are removed from the `initialize` response while every other
-field stays. One stderr line names the hidden item and the rules.
+`instructions` are removed from `initialize` and `server/discover` responses
+while every other field stays. One stderr line names the hidden item and the
+rules.
 
 **Deny.** The proxy answers the client's `tools/call` itself with a normal
 result that the model can read, not a protocol error, using only the rule names
-and fixed reason (never arguments):
+and fixed reason (never arguments), with `"resultType":"complete"` for
+`2026-07-28` clients (older clients ignore unknown result fields):
 
 ```json
-{"jsonrpc":"2.0","id":7,"result":{"isError":true,"content":[{"type":"text",
+{"jsonrpc":"2.0","id":7,"result":{"resultType":"complete","isError":true,"content":[{"type":"text",
  "text":"Blocked by afw (trifecta): This session has read untrusted content and private data, so sending data out is restricted. Tell the user. To allow this one call, they can run: afw allow 3f9c2a"}]}}
 ```
 
-For `resources/read`, `resources/subscribe` and `prompts/get`, which have no
-`isError` result shape, a denial is a JSON-RPC error (`-32603`) carrying the
-same message text and `afw allow` hint. When no approval id was recorded, the
-last sentence is omitted. In enforce mode, failing to save session state or
-hitting a tainting finding (or undecodable result) under
-`on_injected_output: block` withholds the response with an `isError` result
-for `tools/call` and `tasks/result`, and with a JSON-RPC `-32603` error for
-every other method.
+For `resources/read`, `resources/subscribe`, `subscriptions/listen` and
+`prompts/get`, which have no `isError` result shape, a denial is a JSON-RPC
+error (`-32603`) carrying the same message text and `afw allow` hint. When no
+approval id was recorded, the last sentence is omitted. In enforce mode,
+failing to save session state or hitting a tainting finding (or undecodable
+result) under `on_injected_output: block` withholds the response with an
+`isError` result for `tools/call` and `tasks/result`, drops
+`notifications/tasks`, and replies with a JSON-RPC `-32603` error for every
+other method.
 
 `3f9c2a` names a record in `allow/`. The record holds the full SHA-256 of the
 session, server, tool, canonical arguments and failed rules, so an approval
@@ -733,22 +764,68 @@ blocked without an id, so that a flood cannot push out the call the user is
 looking at.
 
 **Ask.** Applies in enforce mode when `Gate.Check` returns `Ask` with an
-approval id (for `tools/call`, `resources/read`, `resources/subscribe`, and
-`prompts/get`). Monitor mode never asks.
+approval id (for `tools/call`, `resources/read`, `resources/subscribe`,
+`subscriptions/listen`, and `prompts/get`). Monitor mode never asks.
 
-- **Capability shapes.** The proxy inspects every client `initialize` request
-  (the last one wins). A client is askable only when
-  `params.capabilities.elicitation` is an empty JSON object (`{}`) or a JSON
-  object containing a `form` object (for example `{"form": {}}` or
-  `{"form": {}, "url": {}}`). An object with only `url`, `null`, a boolean, a
-  string, an array, or no `initialize` at all means not askable. Clients on
-  MCP `2026-07-28` send no `initialize` and must not be sent requests, so they
-  fall back to the denial with the `afw allow` hint.
-- **Fallback and limits.** When the client is not askable, `Question` is nil,
-  the request id is already held, 16 calls are already held, or `Gate.Check`
-  recorded no approval id, the proxy answers immediately with the fallback
-  denial (`isError` result for `tools/call`, `-32603` error for non-tool
-  methods) including the `afw allow` hint.
+- **Protocol selection and capability shapes.** A request is modern (`2026-07-28`)
+  when `params._meta["io.modelcontextprotocol/protocolVersion"]` is a non-empty
+  string. Modern requests never trigger server-to-client `elicitation/create`
+  requests, whatever an earlier `initialize` declared; instead they use the
+  result-based flow below when the method is `tools/call`, `resources/read` or
+  `prompts/get` and the request's own
+  `params._meta["io.modelcontextprotocol/clientCapabilities"]` allows form
+  elicitation. Older requests use the capabilities from the client's last
+  `initialize` request. In both cases, capabilities allow form elicitation only
+  when `elicitation` is an empty JSON object (`{}`) or an object containing a
+  `form` object (for example `{"form": {}}` or `{"form": {}, "url": {}}`);
+  only `url`, `null`, non-objects, or missing capabilities mean not askable.
+- **Question inside the result (MCP `2026-07-28`).** When a modern request for
+  `tools/call`, `resources/read` or `prompts/get` is askable and `Question` is
+  usable, the proxy generates a `requestState` (`afw-ask-` plus 128 random bits
+  in hex from `crypto/rand`; a rand error falls back to the denial), stores the
+  original message, `Question` and timestamp in a table (TTL 10 minutes, cap 32
+  after sweeping expired entries; full table or params over 1 MiB fall back to the denial), and
+  replies directly in the client pump with:
+
+  ```json
+  {"resultType":"input_required","inputRequests":{"afw":{"method":"elicitation/create",
+   "params":{"mode":"form","message":"...","requestedSchema":{"type":"object","properties":{}}}}},
+   "requestState":"afw-ask-..."}
+  ```
+
+  Expired entries dropped during sweeps resolve with `NoAnswer`, and entries
+  left at shutdown resolve with `Withdrawn`, always outside the table lock so
+  the audit log stays complete. In enforce mode, any later client request
+  (whatever its method) whose `params.requestState` is a string starting with
+  `afw-ask-` belongs to the proxy and is never forwarded as received. The table
+  entry is removed on first use (single use):
+  - Unknown, already used, or expired state: denied (`isError` result for
+    `tools/call`, `-32603` else) saying the question is no longer open and the
+    call can be made again (an expired entry still in the table resolves with
+    `NoAnswer`).
+  - Method mismatch, or params mismatch after stripping top-level `_meta`,
+    `inputResponses` and `requestState` on both sides and comparing canonical
+    JSON with exact numbers (`UseNumber`): denied, resolving with `Failed` for
+    the log.
+  - Answer: `params.inputResponses.afw` is parsed with the same strict rules as
+    `elicitation/create` responses (missing or unreadable is `Failed`). Any
+    non-accept outcome replies with the denial from `Resolve` copied onto the
+    retry's id.
+  - Accepted: the proxy rebuilds the request with the retry's id, the stored
+    params (restoring any server-owned `inputResponses`/`requestState` while
+    sending nothing from `afw`) and `_meta` taken from the retry (such as its
+    `progressToken`), then runs `resolveAndReinspect` so `Revoke` still works
+    if another rule now blocks the call, records it in `c2s` and forwards it.
+    A second `Ask` is answered with its fallback denial, never asked again.
+    Works for batch elements too; monitor mode forwards everything untouched.
+- **Fallback and limits (legacy `elicitation/create`).** When a non-modern
+  client is not askable, `Question` is nil, the request id is already held, 16
+  calls are already held, or `Gate.Check` recorded no approval id, the proxy
+  answers immediately with the fallback denial (`isError` result for
+  `tools/call`, `-32603` error for non-tool methods) including the `afw allow`
+  hint. Modern requests that cannot be asked (unsupported method such as
+  `subscriptions/listen`, missing form capability, full table, rand error) fall
+  back to the same denial.
 - **Holding and question text.** Otherwise the client pump records the call in
   the held table without blocking and starts a goroutine that sends
   `elicitation/create` (`id: "afw-<n>"`) with an empty object schema
@@ -894,10 +971,10 @@ The audit record has no severity field: events the table calls high severity
 their `detail` with `high:`.
 
 **Never logged:** raw arguments, raw tool outputs, elicitation question text,
-environment variables. Evidence strings from detectors are logged, capped at
-200 bytes. For tool outputs only the rules that set `Tainted` log evidence and
-the full field path; in the other rules both could be a piece of a private
-file.
+`requestState` tokens, environment variables. Evidence strings from detectors
+are logged, capped at 200 bytes. For tool outputs only the rules that set
+`Tainted` log evidence and the full field path; in the other rules both could
+be a piece of a private file.
 
 `call.ask` means the call was held. If the user accepts through elicitation,
 the second `Gate.Check` logs `call.allow` (`approved by the user`) or
@@ -1027,10 +1104,10 @@ each one; most have a test.
 1. **stdout is the protocol.** Nothing but JSON-RPC lines from the pumps is
    ever written to stdout. Logs and warnings go to stderr or the audit log.
 2. **Fail closed in enforce mode.** A panic in an inspector or held-call
-   goroutine, an unreadable policy, a corrupt lock file, or an ambiguous
-   elicitation reply denies the affected call or hides the affected tool; it
-   never forwards unchecked. Each pump and held goroutine recovers panics per
-   message.
+   goroutine, an unreadable policy, a corrupt lock file, or an ambiguous,
+   expired, replayed or mismatched elicitation reply denies the affected call
+   or hides the affected tool; it never forwards unchecked. Each pump and held
+   goroutine recovers panics per message.
 3. **Bytes in, bytes out.** A message the proxy did not change is forwarded
    byte for byte.
 4. **No secrets at rest.** Arguments and outputs are hashed before logging.

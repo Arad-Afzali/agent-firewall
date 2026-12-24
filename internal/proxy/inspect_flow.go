@@ -128,12 +128,12 @@ func NewFlowInspector(cfg FlowConfig) (*FlowInspector, error) {
 	}, nil
 }
 
-// ClientToServer checks tools/call, resources/read, resources/subscribe and
-// prompts/get requests against the flow gate, and drops notifications for
-// those methods in enforce mode.
+// ClientToServer checks tools/call, resources/read, resources/subscribe,
+// subscriptions/listen and prompts/get requests against the flow gate, and
+// drops notifications for those methods in enforce mode.
 func (f *FlowInspector) ClientToServer(ctx context.Context, m *jsonrpc.Message) Decision {
 	switch m.Method {
-	case "tools/call", "resources/read", "resources/subscribe", "prompts/get":
+	case "tools/call", "resources/read", "resources/subscribe", "subscriptions/listen", "prompts/get":
 	default:
 		return Decision{}
 	}
@@ -148,6 +148,8 @@ func (f *FlowInspector) ClientToServer(ctx context.Context, m *jsonrpc.Message) 
 		return f.checkToolCallRequest(ctx, m)
 	case "resources/read", "resources/subscribe":
 		return f.checkResourceRequest(ctx, m)
+	case "subscriptions/listen":
+		return f.checkSubscriptionsListenRequest(ctx, m)
 	case "prompts/get":
 		return f.checkPromptRequest(ctx, m)
 	}
@@ -264,9 +266,15 @@ func (f *FlowInspector) auditAskDeny(call flow.Call, res flow.Result, detail str
 	})
 }
 
-// ServerToClient scans server responses, hides poisoned list entries or
-// instructions, and marks session state before forwarding.
+// ServerToClient scans server responses and task notifications, hides poisoned
+// list entries or instructions, and marks session state before forwarding.
 func (f *FlowInspector) ServerToClient(ctx context.Context, m *jsonrpc.Message, req *Pending) Decision {
+	if m.Kind() == jsonrpc.Notification {
+		if m.Method == "notifications/tasks" {
+			return f.checkTaskNotification(ctx, m)
+		}
+		return Decision{}
+	}
 	if req == nil || m.Kind() != jsonrpc.Response {
 		return Decision{}
 	}
@@ -299,11 +307,11 @@ func (f *FlowInspector) ServerToClient(ctx context.Context, m *jsonrpc.Message, 
 		return f.checkResourceReadResponse(ctx, m)
 	case "prompts/get":
 		return f.checkPromptGetResponse(ctx, m)
-	case "initialize":
+	case "initialize", "server/discover":
 		if m.Error != nil {
 			return f.checkGenericResponse(ctx, m, req.Method)
 		}
-		return f.checkInitializeResponse(ctx, m)
+		return f.checkHandshakeResponse(ctx, m, req.Method)
 	default:
 		return f.checkGenericResponse(ctx, m, req.Method)
 	}

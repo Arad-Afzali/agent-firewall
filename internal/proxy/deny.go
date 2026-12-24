@@ -12,11 +12,17 @@ import (
 
 // callErrorResult builds an MCP tools/call result with isError=true so the
 // model reads the denial instead of seeing a hidden protocol error
-// (ARCHITECTURE §9).
+// (ARCHITECTURE §9). It includes resultType="complete" for 2026-07-28 clients;
+// older clients ignore unknown result fields.
 func callErrorResult(id *jsonrpc.ID, text string) *jsonrpc.Message {
-	res, _ := json.Marshal(mcp.CallToolResult{
-		IsError: true,
-		Content: []mcp.Content{{Type: "text", Text: text}},
+	res, _ := json.Marshal(struct {
+		ResultType string        `json:"resultType"`
+		Content    []mcp.Content `json:"content"`
+		IsError    bool          `json:"isError"`
+	}{
+		ResultType: "complete",
+		Content:    []mcp.Content{{Type: "text", Text: text}},
+		IsError:    true,
 	})
 	return &jsonrpc.Message{JSONRPC: "2.0", ID: id, Result: res}
 }

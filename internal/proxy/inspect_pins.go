@@ -187,8 +187,7 @@ func (p *PinInspector) blockedReply(id *jsonrpc.ID, tool, reason string) *jsonrp
 	default:
 		text = fmt.Sprintf("Blocked by afw (pin-%s): afw could not verify the tool %s. Tell the user.", reason, t)
 	}
-	res, _ := json.Marshal(mcp.CallToolResult{IsError: true, Content: []mcp.Content{{Type: "text", Text: text}}})
-	return &jsonrpc.Message{JSONRPC: "2.0", ID: id, Result: res}
+	return callErrorResult(id, text)
 }
 
 // ServerToClient checks each successful tools/list result.

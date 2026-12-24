@@ -84,6 +84,13 @@ func (t *pendingTable) add(m *jsonrpc.Message) bool {
 	return true
 }
 
+// expires reports whether a pending entry ages out after pendingTTL.
+// subscriptions/listen stays open until the server ends it or the client
+// cancels it, so expiring it would drop its final response as unknown.
+func (p *Pending) expires() bool {
+	return p.Method != "subscriptions/listen"
+}
+
 // take removes and returns the entry for id, or nil if there is none or it
 // has expired.
 func (t *pendingTable) take(id jsonrpc.ID) *Pending {
@@ -92,10 +99,20 @@ func (t *pendingTable) take(id jsonrpc.ID) *Pending {
 	k := idKey(id)
 	p := t.m[k]
 	delete(t.m, k)
-	if p == nil || t.now().Sub(p.Time) > t.ttl {
+	if p == nil || (p.expires() && t.now().Sub(p.Time) > t.ttl) {
 		return nil
 	}
 	return p
+}
+
+// dropIfMethod removes the entry for id when its method equals method.
+func (t *pendingTable) dropIfMethod(id jsonrpc.ID, method string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	k := idKey(id)
+	if p := t.m[k]; p != nil && p.Method == method {
+		delete(t.m, k)
+	}
 }
 
 func (t *pendingTable) len() int {
@@ -112,7 +129,7 @@ func (t *pendingTable) sweep(now time.Time) {
 	}
 	t.lastSweep = now
 	for k, p := range t.m {
-		if now.Sub(p.Time) > t.ttl {
+		if p.expires() && now.Sub(p.Time) > t.ttl {
 			delete(t.m, k)
 		}
 	}

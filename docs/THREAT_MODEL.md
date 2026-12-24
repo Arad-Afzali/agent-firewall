@@ -65,15 +65,26 @@ Stated in the README too, so no one relies on it for these:
   automatically without showing them to the user; `afw` takes that response as
   the user's answer.
 - **A server can show a look-alike question.** A server can send its own
-  `elicitation/create` request formatted like `afw`, but the client's answer
-  goes to that server and allows nothing in `afw`.
+  `elicitation/create` request or `input_required` result formatted like `afw`,
+  but the client's answer goes to that server (its `requestState` does not
+  match an open proxy question) and allows nothing in `afw`.
+- **Client answers to a server's own questions are not checked.** Answers a
+  client sends to a server's own questions (`inputResponses`, sampling or
+  elicitation responses) are not scanned by `afw`.
 - **An agent with a shell can go around `afw`.** It can use `curl`, or fake a
   terminal and run `afw allow`. `afw` only guards MCP calls.
 - **Clients not started through `afw install`** may run servers directly; the
   proxy only sees servers it wraps.
-- **Server-initiated requests and notifications are not checked.** Text a
-  server sends in its own requests and notifications (such as sampling,
-  elicitation or log messages) is not scanned by `afw`.
+- **Cached tool lists across restarts.** A client that caches `tools/list`
+  across a proxy restart gets `unlisted-tool` until it lists tools again in
+  the new session.
+- **Scanning and pinning `2026-07-28`-only servers.** `afw scan` and `afw pin`
+  still open servers with `initialize`, so a server that only speaks
+  `2026-07-28` cannot be scanned or pinned yet.
+- **Other server-initiated requests and notifications are not checked.** Text
+  a server sends in `notifications/tasks` is scanned, but other server
+  requests and notifications (such as sampling, elicitation or log messages)
+  are not checked by `afw`.
 - **Resources, prompts and instructions are not pinned.** Only tool definitions
   are pinned in `afw.lock`; changes to resource listings, prompt definitions or
   server instructions between sessions are checked by detectors, not by hashes.

@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"github.com/Arad-Afzali/agent-firewall/internal/jsonrpc"
@@ -31,23 +32,47 @@ func (p *proxy) handle(ctx context.Context, d *dir, m *jsonrpc.Message, raw []by
 			return outcome{}
 		}
 	case jsonrpc.Request:
-		if !d.toClient && m.Method == "initialize" {
-			p.noteInitialize(m.Params)
+		if !d.toClient {
+			if p.mode == Enforce {
+				if state, ok := extractAskState(m.Params); ok {
+					return p.handleAskRetry(ctx, d, m, state)
+				}
+			}
+			if m.Method == "initialize" {
+				p.noteInitialize(m.Params)
+			}
 		}
 		if d.toClient && p.mode == Enforce && hasOwnPrefix(*m.ID) {
 			p.log("frame.drop", "from server: request id in the reserved afw- namespace")
 			return outcome{reply: errorReply(m.ID, codeInvalidRequest, "afw: request id is reserved")}
 		}
 	case jsonrpc.Notification:
-		if !d.toClient && m.Method == "notifications/cancelled" && p.cancelHeld(m.Params) {
-			return outcome{} // drop: the server never saw the held call
+		if !d.toClient && m.Method == "notifications/cancelled" {
+			if p.cancelHeld(m.Params) {
+				return outcome{} // drop: the server never saw the held call
+			}
+			p.cancelPendingListen(m.Params)
 		}
 	}
 	dec, panicked := p.inspect(ctx, d, m, req)
-	if p.mode == Enforce && !panicked && dec.Kind == Ask && p.tryHold(ctx, d, m, raw, dec) {
-		return outcome{}
+	if p.mode == Enforce && !panicked && dec.Kind == Ask {
+		if !d.toClient && m.Kind() == jsonrpc.Request && isModernRequest(m.Params) {
+			if reply := p.tryResultAsk(d, m, dec); reply != nil {
+				return outcome{reply: reply}
+			}
+		} else if p.tryHold(ctx, d, m, raw, dec) {
+			return outcome{}
+		}
 	}
+	return p.finishOutcome(d, m, dec, panicked, false)
+}
+
+// finishOutcome applies dec to m and performs pending-request bookkeeping.
+func (p *proxy) finishOutcome(d *dir, m *jsonrpc.Message, dec Decision, panicked, forceChanged bool) outcome {
 	out := p.apply(m, dec, panicked)
+	if forceChanged && out.send != nil {
+		out.changed = true
+	}
 	if out.send != nil && out.send.Kind() == jsonrpc.Request && !d.record.add(out.send) {
 		p.log("frame.drop", fmt.Sprintf("from %s: too many pending requests", d.from))
 		if p.mode == Enforce {
@@ -55,6 +80,12 @@ func (p *proxy) handle(ctx context.Context, d *dir, m *jsonrpc.Message, raw []by
 		}
 	}
 	return out
+}
+
+func (p *proxy) cancelPendingListen(params json.RawMessage) {
+	if id, ok := extractRequestID(params); ok {
+		p.c2s.dropIfMethod(id, "subscriptions/listen")
+	}
 }
 
 // inspect calls the inspector and recovers its panics, one message at a time.

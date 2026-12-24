@@ -129,6 +129,7 @@ type proxy struct {
 	heldMu     sync.Mutex
 	held       map[string]*heldCall
 	closing    bool // guarded by heldMu
+	resultAsks *resultAskTable
 	resolveMu  sync.Mutex
 	wg         sync.WaitGroup
 
@@ -166,6 +167,7 @@ func newProxy(o Options, server, client io.Writer) *proxy {
 		own:        newOwnRequests(),
 		askTimeout: o.AskTimeout,
 		held:       map[string]*heldCall{},
+		resultAsks: newResultAskTable(),
 		quit:       make(chan struct{}),
 	}
 }

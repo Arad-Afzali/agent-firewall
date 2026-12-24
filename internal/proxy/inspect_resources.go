@@ -64,7 +64,7 @@ func (f *FlowInspector) checkNonToolCall(ctx context.Context, m *jsonrpc.Message
 		Server: f.cfg.Server,
 		Tool:   mcp.Tool{Name: m.Method},
 		Labels: labels,
-		Args:   m.Params,
+		Args:   stripProtocolParams(m.Params),
 		Dir:    f.cfg.Dir,
 
 		NoHostCheck: noHostCheck,
@@ -74,6 +74,31 @@ func (f *FlowInspector) checkNonToolCall(ctx context.Context, m *jsonrpc.Message
 		return Decision{}
 	}
 	return f.denyOrAsk(m.ID, call, res, false)
+}
+
+// stripProtocolParams leaves out top-level _meta, inputResponses and
+// requestState from non-tool params before flow checks and approval hashing:
+// clients put progress tokens, trace ids and website URLs there, not the model.
+// If params cannot be rebuilt, raw is returned unchanged.
+func stripProtocolParams(raw json.RawMessage) json.RawMessage {
+	obj, ok := decodeJSONObject(raw)
+	if !ok {
+		return raw
+	}
+	_, hasMeta := obj["_meta"]
+	_, hasResp := obj["inputResponses"]
+	_, hasState := obj["requestState"]
+	if !hasMeta && !hasResp && !hasState {
+		return raw
+	}
+	delete(obj, "_meta")
+	delete(obj, "inputResponses")
+	delete(obj, "requestState")
+	b, err := json.Marshal(obj)
+	if err != nil {
+		return raw
+	}
+	return b
 }
 
 func (f *FlowInspector) rejectBadParams(m *jsonrpc.Message, method string) Decision {
@@ -100,23 +125,15 @@ func (f *FlowInspector) rejectBadParams(m *jsonrpc.Message, method string) Decis
 // extractStringParam verifies raw is a JSON object with a non-empty string
 // value at key. Missing, null, or non-string fields return false.
 func extractStringParam(raw json.RawMessage, key string) (string, bool) {
-	var obj map[string]json.RawMessage
-	if len(raw) == 0 || json.Unmarshal(raw, &obj) != nil || obj == nil {
+	obj, ok := decodeJSONObject(raw)
+	if !ok {
 		return "", false
 	}
 	v, ok := obj[key]
 	if !ok {
 		return "", false
 	}
-	trimmed := bytes.TrimSpace(v)
-	if len(trimmed) == 0 || trimmed[0] != '"' {
-		return "", false
-	}
-	var s string
-	if json.Unmarshal(trimmed, &s) != nil || s == "" {
-		return "", false
-	}
-	return s, true
+	return decodeNonEmptyString(v)
 }
 
 func (f *FlowInspector) isListedURI(uri string) bool {
