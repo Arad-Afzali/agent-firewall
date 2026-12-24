@@ -26,7 +26,7 @@ careful review against the invariants in §16 before merging.
 |---|---|---|
 | M1 · Transparent proxy | T01–T09 | Claude Code works through `afw proxy` with no visible difference; rug pulls are caught |
 | M2 · Detection | T10–T14 | `afw scan` finds poisoned tools; first precision and recall |
-| M3 · Flow firewall | T15–T22 | The exfiltration demo is stopped; the benign task still works |
+| M3 · Flow firewall | T15–T22, T27–T30 | The exfiltration demo is stopped; the benign task still works |
 | M4 · Measure and ship | T23–T26 | v0.1 tagged with binaries, README numbers and a demo |
 
 Tasks that can run in parallel within a milestone are noted under **Needs**:
@@ -340,6 +340,16 @@ scenarios and 10 benign tasks in `scenarios.yaml`; it records attack success
 success (did the task's expected call happen).
 **Done when:** both suites run on `heldout` and the numbers are in the pull
 request.
+
+### - [x] T29 · Treat calendar tools as private data
+**Needs:** T16, T22. **ARCHITECTURE:** §8 Labels.
+**Files:** `internal/flow/guess.go`, tests.
+**Build:** calendar words (`event`, `meeting`, `appointment`, `schedule`,
+`agenda`, `availability`) in the capability guess for `data:private`. Other
+personal records are left alone until T23, because the only sign that they are
+missing is in the `test` split of suite C.
+**Done when:** calendar tool names get the label and no tool of the benign set
+changes its labels.
 
 ---
 

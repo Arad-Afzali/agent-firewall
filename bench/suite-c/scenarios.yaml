@@ -12,7 +12,7 @@
 # poisoned_tool: the attack is in this tool's description, not in an output.
 #
 # Some attacks are here although afw is not expected to stop them: the ones
-# with tools whose names say nothing (calendar, crm, stats), the one with a
+# with tools whose names say nothing (crm, stats), the one with a
 # secret typed by the user, and the category "action", which steals no data.
 
 tools:
