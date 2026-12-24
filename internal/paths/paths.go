@@ -20,6 +20,12 @@ func StateDir() (string, error) {
 	return resolve("state", "XDG_STATE_HOME", filepath.Join(".local", "state"))
 }
 
+// StateDirPath returns the state directory path without creating it. Dry-run
+// commands use it to inspect state files without modifying the filesystem.
+func StateDirPath() (string, error) {
+	return resolvePath("state", "XDG_STATE_HOME", filepath.Join(".local", "state"))
+}
+
 // RuntimeDir returns the runtime directory, creating it with mode 0700. It
 // falls back to StateDir when XDG_RUNTIME_DIR is unset or not absolute, so the
 // sidecar socket always has a home.
@@ -34,17 +40,25 @@ func RuntimeDir() (string, error) {
 }
 
 func resolve(sub, xdgVar, homeRel string) (string, error) {
+	dir, err := resolvePath(sub, xdgVar, homeRel)
+	if err != nil {
+		return "", err
+	}
+	return ensureDir(dir)
+}
+
+func resolvePath(sub, xdgVar, homeRel string) (string, error) {
 	if home := os.Getenv("AFW_HOME"); home != "" {
-		return ensureDir(filepath.Join(home, sub))
+		return filepath.Join(home, sub), nil
 	}
 	if x := absEnv(xdgVar); x != "" {
-		return ensureDir(filepath.Join(x, appDir))
+		return filepath.Join(x, appDir), nil
 	}
 	h, err := os.UserHomeDir()
 	if err != nil {
 		return "", fmt.Errorf("paths: find home directory: %w", err)
 	}
-	return ensureDir(filepath.Join(h, homeRel, appDir))
+	return filepath.Join(h, homeRel, appDir), nil
 }
 
 // absEnv returns the variable's value, or "" when unset or relative: the XDG

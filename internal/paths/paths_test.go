@@ -95,3 +95,20 @@ func TestDirError(t *testing.T) {
 		t.Fatal("want error, got nil")
 	}
 }
+
+func TestStateDirPathDoesNotCreate(t *testing.T) {
+	clearEnv(t)
+	root := t.TempDir()
+	t.Setenv("AFW_HOME", filepath.Join(root, "fresh"))
+	got, err := StateDirPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(root, "fresh", "state")
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if _, err := os.Stat(filepath.Join(root, "fresh")); !os.IsNotExist(err) {
+		t.Fatalf("StateDirPath created directory: %v", err)
+	}
+}

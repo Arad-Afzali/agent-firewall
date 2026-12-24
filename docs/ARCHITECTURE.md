@@ -78,8 +78,8 @@ and Windows come later.
 | `afw scan [--client NAME] [--no-exec] [--project] [--verbose] [--format table\|json\|sarif] [-- CMD...]` | Reads client configs, starts each user-scope stdio server, lists its tools, prompts and resources, runs the detectors, prints findings. Project-scope entries (configs in the current directory) are listed but started only with `--project`. `-- CMD` scans one server instead. `--no-exec` only reads configs and starts nothing |
 | `afw pin [--name NAME] [--client NAME] [--project] [-- CMD...]` | Starts each server (user scope; project scope only with `--project`), hashes every tool definition, and replaces that server's lock entry. Prints how many tools were pinned and which changed, were added or removed against the old entry. `-- CMD` pins one command and needs `--name` |
 | `afw proxy --name NAME [--mode enforce\|monitor] [--on-unpinned pin\|hide] [--max-line BYTES] [--policy FILE] -- CMD...` | Runs `CMD` as a child and relays its stdio through the firewall |
-| `afw install [--client NAME] [--dry-run]` | Rewrites a client's MCP config so every stdio server runs behind `afw proxy`; keeps a backup |
-| `afw uninstall [--client NAME]` | Restores the backup |
+| `afw install [--client NAME] [--project] [--dry-run]` | Rewrites client MCP configs in place so stdio servers run behind `afw proxy`, keeping a backup and recording wrapped entries in `install.json`. Project configs (`.mcp.json`, `.cursor/mcp.json`) are skipped unless `--project` is set |
+| `afw uninstall [--client NAME] [--project] [--all] [--dry-run]` | Reverses `afw install` in place for recorded entries (or every wrapped entry with `--all`), keeping later client settings and hand-wrapped entries |
 | `afw allow ID` | Shows one blocked call (by the id in the deny message), asks y/N and approves it once, for 10 minutes. Refuses without a terminal |
 | `afw log [-f] [--session ID]` | Prints the audit log in a readable form |
 | `afw version` | Prints the version |
@@ -99,7 +99,8 @@ All paths follow XDG. `AFW_HOME`, if set, replaces both roots (tests use it).
 | `$XDG_STATE_HOME/afw/audit.jsonl` (default `~/.local/state/afw/`) | Audit log | Every `afw` process |
 | `$XDG_STATE_HOME/afw/sessions/<key>.json` | Session store, one file per client session | `afw proxy` |
 | `$XDG_STATE_HOME/afw/allow/<id>.json` | Blocked calls waiting for approval, and one-time approvals | `afw proxy`, `afw allow` |
-| `$XDG_STATE_HOME/afw/backups/<client>-<time>.json` | Client config backups | `afw install` |
+| `$XDG_STATE_HOME/afw/backups/<client>-<time>.json` | Client config backups | `afw install`, `afw uninstall` |
+| `$XDG_STATE_HOME/afw/install.json` | Record of config files and entries wrapped by `afw install` (lock on `install.json.lock` beside it) | `afw install`, `afw uninstall` |
 | `$XDG_RUNTIME_DIR/afw/sidecar.sock` (else `$XDG_STATE_HOME/afw/sidecar.sock`) | Sidecar socket | `afw-sidecar` |
 
 Every file `afw` writes is mode `0600` and every directory `0700`. Writes are
@@ -1061,7 +1062,8 @@ measured yet: until T23 sets `ml.threshold`, the proxy only logs AFW-D010.
 
 ## 14. Install
 
-`afw install` reads a client's config, and for each stdio server rewrites
+`afw install` reads each client's config and edits it in place as text (never
+re-encoding the file), rewriting each stdio server entry from
 
 ```json
 "github": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-github"]}
@@ -1070,15 +1072,65 @@ measured yet: until T23 sets `ml.threshold`, the proxy only logs AFW-D010.
 to
 
 ```json
-"github": {"command": "/abs/path/afw", "args": ["proxy", "--name", "github", "--",
-           "npx", "-y", "@modelcontextprotocol/server-github"]}
+"github": {"command": "/abs/path/afw", "args": ["proxy", "--name", "github", "--", "npx", "-y", "@modelcontextprotocol/server-github"]}
 ```
 
-keeping `env` and every other field. It writes a backup first, preserves the
-rest of the file byte for byte where it can (it edits only the `mcpServers`
-objects), skips servers already wrapped, and prints a diff. `--dry-run` prints
-the diff only. `afw uninstall` restores the newest backup if the config has not
-changed since install; otherwise it unwraps the entries in place.
+while leaving `env`, numbers, formatting, whitespace, and every other field
+untouched.
+
+- **Targets and scope.** By default `afw install` edits user-scope configs of
+  all three clients: `~/.claude.json` (both top-level `mcpServers` and
+  `projects.<path>.mcpServers` of every project), Claude Desktop's config, and
+  `~/.cursor/mcp.json`. Project-scope configs (`.mcp.json` and
+  `.cursor/mcp.json` in the current directory) are listed as skipped with a
+  hint and edited only with `--project`, because the folder may be an untrusted
+  clone and those files are often tracked in git.
+- **In-place edit rules.** The whole file must pass `json.Valid` (so comments,
+  trailing commas and UTF-8 BOMs are refused). Keys are matched exactly (case
+  sensitive), and duplicate decoded keys on the path to or inside an edited
+  entry (`mcpServers`, `projects`, project paths, server names, `command`,
+  `args`, `url`, `type`) refuse the whole file. Only stdio entries (non-empty
+  string `command`, absent or string-array `args`, no `url`, `type` absent or
+  `"stdio"`) are wrapped; remote entries are reported as not protected,
+  already-wrapped entries are left alone, and malformed entries are reported as
+  problems while valid siblings are still handled. The server name and command
+  tokens are copied verbatim from the original bytes; the `afw` executable path
+  is made absolute without resolving symlinks (so a package-manager link
+  survives upgrades), encoded without HTML escaping, and refused if its base
+  name is not `afw` or if it sits in a temporary `go-build` directory. When
+  `args` is absent, `, "args": [...]` is inserted directly after the `command`
+  value and recorded as `added_args`.
+- **Self-check.** Before writing, `Wrap` verifies that the new bytes are valid
+  JSON, that unwrapping them gives back the original bytes, and that the decoded
+  data is the same once each changed entry is reduced to the command that
+  `afw proxy` would start. `Unwrap` checks the first and the last.
+- **File safety, backups and record.** A user-scope symlink (such as dotfiles)
+  is resolved and its target is updated atomically with `paths.WriteFileAtomic`
+  preserving permission bits so the symlink stays a symlink. A project config
+  that is a symlink, or whose `.cursor` parent is a symlink, is refused, as are
+  non-regular files, files larger than 16 MiB and files without owner write
+  permission. Writes follow the order: non-overwriting `0600`
+  backup under `StateDir()/backups/<client>-<UTC>.json`, strict merged record in
+  `StateDir()/install.json` (under `install.json.lock` held for the whole run),
+  then atomic config replacement. Because clients rewrite their configs while
+  running, the file is read again as the last step before the replacement; if it
+  changed, the edit starts over from the new bytes up to 3 times before failing.
+  A client that writes in the few milliseconds of the replacement itself can
+  still lose that change, so closing the client first is safer.
+  `--dry-run` performs no writes at
+  all (no backup, record, lock file or state directory).
+- **Uninstall.** `afw uninstall` reverses the edit in place instead of
+  restoring a backup: MCP clients rewrite their config files all the time
+  (updating startup counters, settings, and newly added servers), so copying an
+  old backup over the config would undo later changes. Working from
+  `install.json` regardless of the current directory, it unwraps only the
+  recorded entries that are still wrapped (removing `args` when it was added by
+  `afw install`, is now empty, and still sits immediately after `command`),
+  leaves later settings and hand-wrapped entries intact, writes a backup before
+  modifying any file, and drops each finished or missing file from the record.
+  Entries still behind `afw` that were not put there by `afw install` are
+  reported; `--all` unwraps those too (including project configs with
+  `--project`).
 
 ## 15. Benchmarks
 

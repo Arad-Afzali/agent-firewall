@@ -148,16 +148,45 @@ func parseServers(client, scope, path string, raw map[string]json.RawMessage) ([
 
 // unwrap replaces an "afw proxy ... -- CMD ARGS" entry by the inner command.
 func unwrap(s *Server) {
-	base := strings.TrimSuffix(filepath.Base(s.Command), ".exe")
-	if base != "afw" || len(s.Args) == 0 || s.Args[0] != "proxy" {
+	idx, ok := proxyCommandIndex(s.Command, s.Args)
+	if !ok {
 		return
 	}
-	for i, a := range s.Args {
-		if a == "--" {
-			if i+1 < len(s.Args) {
-				s.Command, s.Args, s.Wrapped = s.Args[i+1], s.Args[i+2:], true
+	s.Command, s.Args, s.Wrapped = s.Args[idx], s.Args[idx+1:], true
+}
+
+// proxyCommandIndex reports whether cmd and args run "afw proxy ... -- CMD"
+// and returns the index of CMD in args.
+func proxyCommandIndex(cmd string, args []string) (int, bool) {
+	base := strings.TrimSuffix(filepath.Base(cmd), ".exe")
+	if base != "afw" || len(args) == 0 || args[0] != "proxy" {
+		return 0, false
+	}
+	for i := 1; i < len(args); i++ {
+		if args[i] == "--" {
+			if i+1 < len(args) && args[i+1] != "" {
+				return i + 1, true
 			}
-			return
+			return 0, false
+		}
+		if !strings.HasPrefix(args[i], "-") || args[i] == "-" {
+			return 0, false // flags end here, so this is what afw proxy starts
+		}
+		if proxyFlagTakesValue(args[i]) {
+			i++
 		}
 	}
+	return 0, false
+}
+
+func proxyFlagTakesValue(arg string) bool {
+	switch arg {
+	case "-name", "--name",
+		"-mode", "--mode",
+		"-on-unpinned", "--on-unpinned",
+		"-max-line", "--max-line",
+		"-policy", "--policy":
+		return true
+	}
+	return false
 }

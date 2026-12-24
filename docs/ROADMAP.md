@@ -317,10 +317,11 @@ request which real clients support elicitation today.
 **Build:** result-based approval (`resultType: "input_required"` with `inputRequests.afw` and single-use `afw-ask-` `requestState`, 10-minute TTL, cap 32, per-request `_meta` protocolVersion and clientCapabilities); `resultType: "complete"` on `callErrorResult`; strip top-level `_meta`, `inputResponses` and `requestState` from non-tool `Args`; `server/discover` scanned and stripped like `initialize`; `subscriptions/listen` param validation, flow gate, non-expiring pending entry and cancel cleanup; `notifications/tasks` scanning and drop on withhold; `WithDiscover` option on the test server library and `resources` test server.
 **Done when:** unit tests under `-race` (including `-count=5` on `internal/proxy`) cover every result-ask path, capability shape, expiry, cap, mismatch, batch, monitor mode, stripped `_meta`, `server/discover`, `subscriptions/listen` and `notifications/tasks`, and an end-to-end test through `runProxy` with a `2026-07-28` client (no `initialize`) shows accept writes one egress record line and decline writes none.
 
-### - [ ] T21 · `afw install` and `uninstall`
+### - [x] T21 · `afw install` and `uninstall`
 **Needs:** T07. **ARCHITECTURE:** §14.
-**Files:** `internal/clientcfg/rewrite.go`, `cmd/afw/{install.go,uninstall.go}`,
-tests with golden files.
+**Files:** `internal/paths/paths.go`,
+`internal/clientcfg/{clientcfg.go,jsonscan.go,rewrite.go,unwrap.go,rewrite_check.go,record.go,edit_file.go,install.go,uninstall.go}`,
+`cmd/afw/{main.go,install.go,uninstall.go}`, tests with golden files and fuzz test.
 **Done when:** install then uninstall restores every fixture byte for byte;
 install twice is the same as once; `--dry-run` writes nothing; `env` and
 unknown fields survive.
