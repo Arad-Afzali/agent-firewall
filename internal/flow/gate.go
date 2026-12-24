@@ -23,10 +23,11 @@ type Gate struct {
 }
 
 // Result is the outcome of Gate.Check, including the approval ID for
-// "afw allow" when one was recorded.
+// "afw allow" when one was recorded, and the session state that was checked.
 type Result struct {
 	Verdict
-	ID string
+	ID    string
+	State State
 }
 
 // Check evaluates c against the session state, policy, and approvals, and
@@ -96,7 +97,7 @@ func (g *Gate) Check(ctx context.Context, c Call) Result {
 		})
 	}
 
-	return Result{Verdict: v, ID: id}
+	return Result{Verdict: v, ID: id, State: state}
 }
 
 func auditEventName(a Action) string {

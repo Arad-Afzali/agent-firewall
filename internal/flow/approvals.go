@@ -84,6 +84,39 @@ func callHash(session string, c Call, rules []string) string {
 
 // Ask records a pending approval request for c and returns its short ID.
 func (a *Approvals) Ask(session string, c Call, v Verdict) (string, error) {
+	return a.record(session, c, v, false)
+}
+
+// ApproveCall records an approval for exactly this call, for a user who was
+// shown the call itself and not only its id.
+func (a *Approvals) ApproveCall(session string, c Call, v Verdict) error {
+	_, err := a.record(session, c, v, true)
+	return err
+}
+
+// Revoke deletes the record of exactly this call, approved or not.
+func (a *Approvals) Revoke(session string, c Call, v Verdict) error {
+	unlock, err := a.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	hash := callHash(session, c, v.Rules)
+	records, _, err := a.scanAndPrune(a.currentTime())
+	if err != nil {
+		return err
+	}
+	for _, rec := range records {
+		if rec.Hash == hash {
+			if err := os.Remove(filepath.Join(a.dir, rec.ID+".json")); err != nil {
+				return fmt.Errorf("flow: revoke approval %s: %w", rec.ID, err)
+			}
+		}
+	}
+	return nil
+}
+
+func (a *Approvals) record(session string, c Call, v Verdict, approve bool) (string, error) {
 	unlock, err := a.lock()
 	if err != nil {
 		return "", err
@@ -99,6 +132,9 @@ func (a *Approvals) Ask(session string, c Call, v Verdict) (string, error) {
 	for _, rec := range records {
 		if rec.Hash == hash {
 			rec.Created = now
+			if approve {
+				rec.Approved = now
+			}
 			return rec.ID, a.writeRecord(rec)
 		}
 	}
@@ -116,10 +152,14 @@ func (a *Approvals) Ask(session string, c Call, v Verdict) (string, error) {
 	if len(records) >= maxApprovalRecords {
 		return "", errors.New("flow: too many calls wait for approval")
 	}
-	return id, a.writeRecord(Request{
+	rec := Request{
 		ID: id, Hash: hash, Server: cutField(c.Server), Tool: cutField(c.Tool.Name),
 		Reason: v.Reason, Rules: slices.Clone(v.Rules), Created: now,
-	})
+	}
+	if approve {
+		rec.Approved = now
+	}
+	return id, a.writeRecord(rec)
 }
 
 // Get returns the unexpired Request for id.

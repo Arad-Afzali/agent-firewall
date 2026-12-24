@@ -302,7 +302,7 @@ resource labelling, default resource labelling (one read holds `post`, listed
 URI passes again, unlisted `https` URI is denied), stripped `initialize`
 instructions, hidden poisoned list entries, and unit tests pass under `-race`.
 
-### - [ ] T20 · Ask by elicitation  **[review]**
+### - [x] T20 · Ask by elicitation  **[review]**
 **Needs:** T19. **ARCHITECTURE:** §9 Ask.
 **Files:** `internal/proxy/ask.go`, tests.
 **Done when:** with a test client declaring `elicitation`, accept forwards

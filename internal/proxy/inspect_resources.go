@@ -73,7 +73,7 @@ func (f *FlowInspector) checkNonToolCall(ctx context.Context, m *jsonrpc.Message
 	if res.Action == flow.Allow {
 		return Decision{}
 	}
-	return AnswerWith(denyErrorReply(m.ID, res))
+	return f.denyOrAsk(m.ID, call, res, false)
 }
 
 func (f *FlowInspector) rejectBadParams(m *jsonrpc.Message, method string) Decision {

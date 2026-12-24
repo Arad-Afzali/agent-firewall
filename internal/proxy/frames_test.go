@@ -143,13 +143,13 @@ func TestOwnRequestResponses(t *testing.T) {
 		t.Errorf("the client's answer reached the server: %q", r.toServer.String())
 	}
 
-	// Not pending: forwarded like any response. The second answer to the
-	// same request is also not pending any more.
+	// An unissued afw- id is forwarded like any response, while a duplicate or
+	// late answer to an id the proxy already issued (afw-1) is always consumed.
 	stray := `{"jsonrpc":"2.0","id":"afw-99","result":{}}`
 	dup := `{"jsonrpc":"2.0","id":"afw-1","result":{}}`
 	r.client(stray, dup)
-	if got := lines(r.toServer.String()); !equal(got, []string{stray, dup}) {
-		t.Errorf("server got %q", got)
+	if got := lines(r.toServer.String()); !equal(got, []string{stray}) {
+		t.Errorf("server got %q, want %q", got, []string{stray})
 	}
 	r.finish()
 }

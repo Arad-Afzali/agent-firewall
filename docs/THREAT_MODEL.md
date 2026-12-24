@@ -60,6 +60,13 @@ Stated in the README too, so no one relies on it for these:
 - **Remote servers** (Streamable HTTP, SSE) are not covered in v0.1.
 - **The user can approve an attack.** Ask shows what will happen; it cannot
   make the choice.
+- **A client can answer ask questions by itself.** A client can be configured
+  (for example with a hook) to answer `elicitation/create` requests
+  automatically without showing them to the user; `afw` takes that response as
+  the user's answer.
+- **A server can show a look-alike question.** A server can send its own
+  `elicitation/create` request formatted like `afw`, but the client's answer
+  goes to that server and allows nothing in `afw`.
 - **An agent with a shell can go around `afw`.** It can use `curl`, or fake a
   terminal and run `afw allow`. `afw` only guards MCP calls.
 - **Clients not started through `afw install`** may run servers directly; the

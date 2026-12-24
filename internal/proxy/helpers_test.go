@@ -190,6 +190,10 @@ func newRig(t *testing.T, mode Mode, insp Inspector) *rig {
 	t.Cleanup(func() { log.Close() })
 	r.log = log
 	r.p = newProxy(Options{Name: "rig", Audit: log, Mode: mode, Inspector: insp, MaxLine: 200, Stderr: &r.stderr}, &r.toServer, &r.toClient)
+	t.Cleanup(func() {
+		r.p.withdrawAll(true)
+		r.p.wg.Wait()
+	})
 	return r
 }
 

@@ -56,6 +56,7 @@ func (p *proxy) supervise(ctx context.Context, o Options, ch *child) error {
 	for exited := false; !exited; {
 		select {
 		case <-c2s:
+			p.withdrawAll(true)
 			c2s, grace = nil, p.shutdown(ch, grace, o.StdinGrace)
 		case <-s2c:
 			s2c, grace = nil, p.shutdown(ch, grace, o.StdinGrace)
@@ -97,7 +98,9 @@ func (p *proxy) cleanup(o Options, ch *child, c2s, s2c <-chan struct{}) {
 	}
 	ch.closeStdin()
 	_ = ch.stdout.Close()
-	close(p.quit)
+	p.closeQuit()
+	p.withdrawAll(true)
+	p.wg.Wait()
 }
 
 func (p *proxy) logPumpEnd(err error) {

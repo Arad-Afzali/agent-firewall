@@ -8,7 +8,7 @@ import (
 
 // chain runs inspectors in order. Forward passes the message to the next one;
 // Replace passes the replacement on, so a later inspector sees what the
-// client will see; Drop and Answer end the chain.
+// client will see; Drop, Answer and Ask end the chain.
 type chain []Inspector
 
 // Chain combines inspectors. With none it forwards everything.
