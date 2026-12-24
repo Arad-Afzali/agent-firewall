@@ -107,8 +107,20 @@ func TestThroughAfwBinary(t *testing.T) {
 	c.Close()
 
 	evs := readEvents(t, filepath.Join(home, "state", "audit.jsonl"))
-	if got := eventNames(evs); !equal(got, []string{"proxy.start", "pin.new", "sidecar.down", "proxy.exit"}) {
+	if got := eventNames(evs); !equal(got, []string{"proxy.start", "pin.new", "call.allow", "sidecar.down", "proxy.exit"}) {
 		t.Errorf("events = %v", got)
+	}
+	// Every event in the log shares the same session key.
+	if len(evs) > 0 {
+		sess := evs[0]["session"]
+		if sess == "" {
+			t.Errorf("first event has empty session: %+v", evs[0])
+		}
+		for i, ev := range evs {
+			if ev["session"] != sess {
+				t.Errorf("event[%d] session = %q, want %q (%+v)", i, ev["session"], sess, ev)
+			}
+		}
 	}
 	if _, err := os.Stat(filepath.Join(home, "config", "afw.lock")); err != nil {
 		t.Errorf("lock file: %v", err)

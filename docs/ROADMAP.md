@@ -269,7 +269,7 @@ secrets, hosts) that walk nested JSON; approval files from `afw allow`
 order between them; `monitor` mode turns Deny and Ask into Allow with the
 would-be verdict logged.
 
-### - [ ] T19 · Flow and detectors in the proxy  **[review]**
+### - [x] T19 · Flow and detectors in the proxy  **[review]**
 **Needs:** T06, T08, T10, T18. **ARCHITECTURE:** §5, §8 When flags are set,
 §9.
 **Files:** `internal/proxy/{inspect_flow.go,inspect_detect.go,deny.go}`,

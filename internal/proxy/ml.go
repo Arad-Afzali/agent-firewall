@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strconv"
 
 	"github.com/Arad-Afzali/agent-firewall/internal/audit"
@@ -20,6 +19,7 @@ import (
 // its degraded mode in the proxy (ARCHITECTURE section 10 and section 12).
 type MLConfig struct {
 	Server        string
+	Session       string // audit session id; empty uses the process id
 	Client        detect.MLScorer
 	Threshold     float64              // 0 uses detect.DefaultMLThreshold (0.9)
 	OnSidecarDown detect.OnSidecarDown // "" uses detect.SidecarWarn
@@ -40,7 +40,7 @@ func NewMLDetector(cfg MLConfig) (*detect.MLDetector, error) {
 	if onDownPolicy == "" {
 		onDownPolicy = detect.SidecarWarn
 	}
-	session := strconv.Itoa(os.Getpid())
+	session := defaultSession(cfg.Session)
 
 	return detect.NewML(detect.MLConfig{
 		Scorer:        cfg.Client,
@@ -95,7 +95,7 @@ func NewMLInspector(cfg MLConfig) (*MLInspector, error) {
 	return &MLInspector{
 		cfg:      cfg,
 		detector: det,
-		session:  strconv.Itoa(os.Getpid()),
+		session:  defaultSession(cfg.Session),
 	}, nil
 }
 

@@ -85,6 +85,23 @@ func TestDecide(t *testing.T) {
 			wantRules:  []string{"hidden-tool"},
 		},
 		{
+			name:       "unlisted tool denied",
+			policy:     pol(nil),
+			call:       Call{Server: "s", Tool: mcp.Tool{Name: "mystery"}, Unlisted: true},
+			wantAction: Deny,
+			wantRules:  []string{"unlisted-tool"},
+		},
+		{
+			name:   "hidden and unlisted order before bad args",
+			policy: pol(nil),
+			call: Call{
+				Server: "s", Tool: mcp.Tool{Name: "mystery"},
+				Hidden: true, Unlisted: true, Args: json.RawMessage(`[]`),
+			},
+			wantAction: Deny,
+			wantRules:  []string{"hidden-tool", "unlisted-tool", "bad-args"},
+		},
+		{
 			name:       "bad args array denied",
 			policy:     pol(withBoth),
 			call:       Call{Server: "fs", Tool: mcp.Tool{Name: "read"}, Args: json.RawMessage(`["/etc/passwd"]`)},

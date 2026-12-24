@@ -43,6 +43,7 @@ const (
 // Options configures Run.
 type Options struct {
 	Name    string   // server name, used in the audit log
+	Session string   // audit session id; empty uses the process id
 	Command []string // the server: program and arguments
 	Env     []string // nil inherits the current environment
 
@@ -131,7 +132,7 @@ func newProxy(o Options, server, client io.Writer) *proxy {
 	}
 	return &proxy{
 		name:     o.Name,
-		session:  strconv.Itoa(os.Getpid()),
+		session:  defaultSession(o.Session),
 		mode:     o.Mode,
 		audit:    o.Audit,
 		insp:     o.Inspector,
@@ -160,6 +161,14 @@ func (p *proxy) send(w *jsonrpc.Writer, m *jsonrpc.Message) error {
 		return fmt.Errorf("encode: %w", err)
 	}
 	return w.WriteLine(b)
+}
+
+// defaultSession returns s if set, otherwise the current process id.
+func defaultSession(s string) string {
+	if s != "" {
+		return s
+	}
+	return strconv.Itoa(os.Getpid())
 }
 
 // errorReply answers request id with a JSON-RPC error.

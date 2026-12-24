@@ -215,12 +215,13 @@ type Store interface {
     Mark(ctx, label Label, ev Event) (State, error) // flags only go from false to true
 }
 type Call struct {
-    Server string
-    Tool   mcp.Tool
-    Labels []Label
-    Args   json.RawMessage
-    Hidden bool      // hidden from the last tools/list
-    Dir    string    // working folder of the server
+    Server   string
+    Tool     mcp.Tool
+    Labels   []Label
+    Args     json.RawMessage
+    Hidden   bool      // hidden from the last tools/list
+    Unlisted bool      // never shown in tools/list during this session
+    Dir      string    // working folder of the server
 }
 type Verdict struct {
     Action Action    // Allow, Deny, Ask
@@ -244,9 +245,15 @@ working directory, then runs two pumps.
 - `initialize` request: remember the client's capabilities (needed for ask,
   [section 9](#9-decisions-allow-hide-deny-ask)), forward.
 - `tools/call` request: look up the tool in the last `tools/list` the proxy
-  saw, get its labels, ask the flow engine. Allow: forward and record the
-  request in the pending table. Deny: do not forward; answer the client
-  directly. Ask: see section 9.
+  saw, get its labels, ask the flow engine. A `tools/call` for a tool never
+  shown in `tools/list` during this session is denied (`unlisted-tool`), even
+  if it is pinned, because detectors have not checked its definition; its
+  labels come from the name alone. Allow: forward and record the request in
+  the pending table. Deny: do not forward; answer the client directly. Ask:
+  see section 9.
+- `tools/call` notification (no `id`): dropped in enforce mode and logged as
+  `frame.drop`, because a server may still run it while skipping response
+  checks. Forwarded and logged in monitor mode.
 - A response to a request the **proxy** sent (id starts with `afw-`): consume
   it, never forward.
 - Anything else: forward untouched.
@@ -305,7 +312,9 @@ exits, the proxy drains its stdout, then exits with the child's code.
 
 **Inspector.** `proxy.Inspector` has `ClientToServer(ctx, m) Decision` and
 `ServerToClient(ctx, m, req *Pending) Decision`; `req` is the client request a
-server response answers, or nil. A `Decision` is `Forward` (the zero value;
+server response answers, or nil. The CLI chains inspectors in the order pins,
+ML, flow, so the flow inspector sees each `tools/list` after pins removed
+tools. A `Decision` is `Forward` (the zero value;
 the exact bytes received go on), `Replace` (send `Msg` instead), `Drop`, or
 `Answer` (send `Msg` back to the side the message came from, forward
 nothing). In a batch each element is decided on its own: if all are
@@ -445,8 +454,15 @@ and written atomically with mode `0600`.
 
 Rules run on every string in a tool definition: `title`, `description`, every
 `description`, `title`, `default`, `enum` and `examples` inside the schemas, and
-annotation strings. In tool outputs they run on each `text` content item and
-on `structuredContent` strings.
+annotation strings. In tool outputs they run on every content item's `text`
+field (regardless of `type`), on strings inside content extra fields (such as
+embedded `resource.text` and `resource_link` descriptions), on
+`structuredContent` strings, and for JSON-RPC error responses on
+`error.message` and strings in `error.data`. Result fields MCP does not define
+(such as `toolResult` from old protocol versions) and object keys that do not
+look like plain names are read too. `data` of `image` and `audio` items and
+`blob` inside `resource` are skipped only when they hold base64 that is not
+text. A result that cannot be decoded counts as an injected one.
 
 | ID | Name | Fires on | Severity |
 |---|---|---|---|
@@ -551,11 +567,14 @@ to true, so concurrent proxies cannot undo each other.
 
 ### When flags are set
 
+Every `tools/call` response counts before it is forwarded, including `isError`
+results and JSON-RPC error responses, because their text reaches the model.
+
 | After | Sets |
 |---|---|
-| A `tools/call` result from a tool labelled `source:untrusted` | `Tainted` |
-| Any tool output with a D001, D002, D004 or D010 finding | `Tainted` |
-| A `tools/call` result from a tool labelled `data:private` | `Private` |
+| A `tools/call` result or error response from a tool labelled `source:untrusted` | `Tainted` |
+| Any tool output or error response with a D001, D002, D004, D010 or D012 finding, or a result that cannot be decoded | `Tainted` |
+| A `tools/call` result or error response from a tool labelled `data:private` | `Private` |
 
 ### Decide
 
@@ -565,6 +584,7 @@ order, and lists all that fail:
 | Rule | Fails when | Verdict |
 |---|---|---|
 | `hidden-tool` | The tool was hidden from the last list. Agents sometimes call tools they were not shown | Deny |
+| `unlisted-tool` | The server has not listed this tool in this session, so detectors have not checked it | Deny |
 | `bad-args` | The arguments are not one JSON object | Deny |
 | `path-outside-roots` | A path is outside `servers.<name>.roots`, when set. Any tool | Deny |
 | `secret-in-args` | An AWS key, GitHub token, private key block or JWT is in any argument of an egress tool | Deny |
@@ -603,12 +623,19 @@ path inside a command line, or a link changed after the check.
 sees it. One stderr line names the tool and the rule.
 
 **Deny.** The proxy answers the client's `tools/call` itself with a normal
-result that the model can read, not a protocol error:
+result that the model can read, not a protocol error, using only the rule names
+and fixed reason (never arguments):
 
 ```json
 {"jsonrpc":"2.0","id":7,"result":{"isError":true,"content":[{"type":"text",
- "text":"Blocked by afw (trifecta): this session has read untrusted content and private data, so sending data out needs approval. Tell the user. To allow this one call, they can run: afw allow 3f9c2a"}]}}
+ "text":"Blocked by afw (trifecta): This session has read untrusted content and private data, so sending data out is restricted. Tell the user. To allow this one call, they can run: afw allow 3f9c2a"}]}}
 ```
+
+When no approval id was recorded, the last sentence is omitted. On `tools/call`
+responses in enforce mode, failing to save the session state or hitting a
+tainting finding (or undecodable result) under `on_injected_output: block` also
+replaces the response with an `isError` result naming only the rules and
+withholding the output.
 
 `3f9c2a` names a record in `allow/`. The record holds the full SHA-256 of the
 session, server, tool, canonical arguments and failed rules, so an approval
@@ -635,7 +662,8 @@ the proxy sends its own request to the client:
 
 The original `tools/call` waits (other traffic keeps flowing). `action:
 accept` → forward it; anything else, an error or 120 s with no answer → Deny.
-Without elicitation support, Ask becomes Deny with the `afw allow` hint.
+Without elicitation support (and until elicitation is implemented in T20), Ask
+becomes Deny with the `afw allow` hint.
 
 ## 10. Policy file
 
@@ -685,6 +713,12 @@ strict:
   or wildcard.
 - Only a missing `afw.yaml` gives the defaults. A dangling link, a folder or an
   unreadable file at that path is an error.
+- CLI flags `--mode` and `--on-unpinned` override `afw.yaml` only when given on
+  the command line; otherwise the policy file decides. A policy load error stops
+  startup in enforce mode; only an explicit `--mode monitor` warns and falls
+  back to the defaults.
+- `ml.on_sidecar_down: deny` warns on stderr and has no effect yet because
+  AFW-D010 stays log-only until T23 sets `ml.threshold` (section 12).
 
 ## 11. Audit log
 
@@ -708,7 +742,12 @@ The audit record has no severity field: events the table calls high severity
 their `detail` with `high:`.
 
 **Never logged:** raw arguments, raw tool outputs, environment variables.
-Evidence strings from detectors are logged, capped at 200 bytes.
+Evidence strings from detectors are logged, capped at 200 bytes. For tool
+outputs only the rules that set `Tainted` log evidence and the full field path;
+in the other rules both could be a piece of a private file.
+
+`call.ask` means the call was held. It went through only if `call.approved`
+follows; until T20 it never does, and the approved retry is a `call.allow`.
 
 ## 12. The scoring sidecar
 
@@ -840,8 +879,9 @@ each one; most have a test.
 6. **Flags only rise.** Session state is never cleared inside a session.
 7. **Strict config.** Unknown policy keys and lock file versions are errors.
 8. **The proxy adds no visible latency.** The rule path for one message stays
-   under 1 ms at the 99th percentile (benchmark in `internal/proxy`); ML calls
-   are the only exception and are cached.
+   under 1 ms at the 99th percentile (benchmark in `internal/proxy`). ML calls
+   are an exception and are cached. So are long tool outputs: the rules read
+   about 1 MB per second, so 100 KB takes about 0.1 s.
 
 ## 17. Design decisions
 
