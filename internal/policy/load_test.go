@@ -57,6 +57,7 @@ func TestLoadArchitectureExample(t *testing.T) {
 				"create_issue":  {LabelSinkEgress},
 			},
 		},
+		"notes": {Resources: []string{LabelDataPrivate}, Prompts: []string{}},
 	}
 	if !reflect.DeepEqual(p.Servers, wantServers) {
 		t.Fatalf("Servers = %#v, want %#v", p.Servers, wantServers)
