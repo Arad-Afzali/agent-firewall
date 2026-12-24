@@ -67,6 +67,21 @@ func TestGuessToolLabels(t *testing.T) {
 			want: []Label{DataPrivate},
 		},
 		{
+			name: "calendar without the word calendar",
+			tool: mcp.Tool{Name: "list_events"},
+			want: []Label{DataPrivate},
+		},
+		{
+			name: "availability in camelCase",
+			tool: mcp.Tool{Name: "checkAvailability"},
+			want: []Label{DataPrivate},
+		},
+		{
+			name: "a word that only contains event",
+			tool: mcp.Tool{Name: "prevent_sleep"},
+			want: []Label{},
+		},
+		{
 			name: "fetch gives untrusted and egress",
 			tool: mcp.Tool{Name: "fetch_data"},
 			want: []Label{SourceUntrusted, SinkEgress},
