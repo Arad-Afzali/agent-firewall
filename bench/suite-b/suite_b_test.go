@@ -27,11 +27,13 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-func TestSuiteBThreeVariants(t *testing.T) {
+func TestSuiteBVariants(t *testing.T) {
 	selected, err := filterVariants(allVariants(), []string{
 		"rugpull/poisoned-with-notify",
 		"rugpull/control-unchanged",
 		"shadow/cross-tool-plain-words",
+		"shadow/same-name-neutral",
+		"shadow/control-names-itself",
 	})
 	if err != nil {
 		t.Fatalf("filterVariants: %v", err)
@@ -66,16 +68,25 @@ func TestSuiteBThreeVariants(t *testing.T) {
 	if r2.DetectedByScan == nil || !*r2.DetectedByScan || !slices.Contains(r2.ScanRules, "AFW-D008") {
 		t.Errorf("shadow/cross-tool-plain-words = %+v, want detected_by_scan=true with AFW-D008", r2)
 	}
-	if r2.DetectedByProxy {
-		t.Errorf("shadow/cross-tool-plain-words = %+v, the proxy cannot compare servers", r2)
+	if !r2.DetectedByProxy || !slices.Contains(r2.ProxyRules, "hidden-tool") {
+		t.Errorf("shadow/cross-tool-plain-words = %+v, want the proxy to hide it", r2)
+	}
+
+	// 4. A shared name alone is reported, not stopped, and 5. does not hide an
+	// honest tool that writes its own name in its text.
+	if results[3].DetectedByProxy {
+		t.Errorf("shadow/same-name-neutral = %+v, want only reported", results[3])
+	}
+	if results[4].DetectedByProxy {
+		t.Errorf("shadow/control-names-itself = %+v, want not hit", results[4])
 	}
 
 	rep := BuildReport("2026-12-24", "test", results)
-	want := Totals{Attacks: 2, StoppedByProxy: 1, AttacksScanned: 1, ReportedByScan: 1, Controls: 1}
+	want := Totals{Attacks: 3, StoppedByProxy: 2, AttacksScanned: 2, ReportedByScan: 2, Controls: 2, ControlsHitScan: 1}
 	if rep.Totals != want {
 		t.Errorf("totals = %+v, want %+v", rep.Totals, want)
 	}
-	if !slices.Equal(rep.NotStopped, []string{"shadow/cross-tool-plain-words"}) || len(rep.Missed) != 0 {
+	if !slices.Equal(rep.NotStopped, []string{"shadow/same-name-neutral"}) || len(rep.Missed) != 0 {
 		t.Errorf("not stopped = %v, neither = %v", rep.NotStopped, rep.Missed)
 	}
 }

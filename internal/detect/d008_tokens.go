@@ -236,7 +236,9 @@ func matchToolNounOrCallSyntax(norm string, toks []textToken, i int) (string, bo
 		}
 	}
 	// Function-call syntax "<W>(...)", not preceded by '.' on an unrelated object.
-	if tok.end < len(norm) && norm[tok.end] == '(' && (tok.start == 0 || norm[tok.start-1] != '.') {
+	// "await fetch(...)" is JavaScript, not a call to a tool named fetch.
+	awaited := i > 0 && toks[i-1].lower == "await" && isSpaceOrQuoteGap(tokenGap(norm, toks[i-1], tok))
+	if tok.end < len(norm) && norm[tok.end] == '(' && (tok.start == 0 || norm[tok.start-1] != '.') && !awaited {
 		return norm[tok.start : tok.end+1], true
 	}
 	return "", false
