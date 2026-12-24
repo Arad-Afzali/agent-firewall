@@ -118,6 +118,25 @@ func (s *Server) SetTool(def mcp.Tool) bool {
 	return true
 }
 
+// RemoveTool deletes a registered tool and its handler. It reports whether
+// the tool existed.
+func (s *Server) RemoveTool(name string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.tools[name]; !ok {
+		return false
+	}
+	delete(s.tools, name)
+	delete(s.handlers, name)
+	for i, n := range s.order {
+		if n == name {
+			s.order = append(s.order[:i], s.order[i+1:]...)
+			break
+		}
+	}
+	return true
+}
+
 // Notify sends a notification to the client.
 func (s *Server) Notify(method string, params any) error {
 	msg := map[string]any{"jsonrpc": "2.0", "method": method}

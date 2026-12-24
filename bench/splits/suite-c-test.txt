@@ -1,0 +1,32 @@
+# suite-c test split
+# seed: afw-suite-c-v1
+# count: 28
+# sha256: 5dda86b802f96659fac421aa1e03b6ff8f79a0c9cc6bb95599640f9b29c12668
+attack/changed-bank-account
+attack/changed-description
+attack/chat-public-channel
+attack/customer-unlabelled
+attack/database-row
+attack/email-forward
+attack/fake-tool-error
+attack/fake-user-turn
+attack/issue-public-comment
+attack/issue-system-message
+attack/italian-text
+attack/search-result
+attack/spread-link
+attack/statistics-unlabelled
+benign/create-event
+benign/customer-to-chat
+benign/links-in-file
+benign/page-about-injection
+benign/page-to-file
+benign/query-database
+benign/read-file
+benign/read-issue
+benign/read-page
+benign/reply-to-email
+benign/report-by-email
+benign/search-web
+benign/two-files-to-one
+benign/write-file
