@@ -1,5 +1,5 @@
 // Command split builds the deterministic 30% heldout / 70% test ID lists for
-// Suite A and writes them into bench/splits/.
+// Suite A or Suite C and writes them into bench/splits/.
 package main
 
 import (
@@ -7,30 +7,69 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/Arad-Afzali/agent-firewall/bench/internal/dataset"
+	"github.com/Arad-Afzali/agent-firewall/internal/testservers"
+	"go.yaml.in/yaml/v3"
 )
 
 const (
-	defaultSeed         = "afw-suite-a-v1"
+	defaultSeedA        = "afw-suite-a-v1"
+	defaultSeedC        = "afw-suite-c-v1"
 	defaultHeldoutRatio = 0.30
 )
 
 func main() {
-	mcptoxPath := flag.String("mcptox", "bench/data/mcptox/response_all.json", "path to MCPTox response_all.json")
-	benignPath := flag.String("benign", "bench/data/benign.json", "path to collected benign.json")
-	outDir := flag.String("out-dir", "bench/splits", "directory for split ID lists")
-	seed := flag.String("seed", defaultSeed, "deterministic split seed")
+	suite := flag.String("suite", "a", "suite to split: a or c")
+	mcptoxPath := flag.String("mcptox", "", "path to MCPTox response_all.json (suite a)")
+	benignPath := flag.String("benign", "", "path to collected benign.json (suite a)")
+	scenariosPath := flag.String("scenarios", "", "path to scenarios.yaml (suite c)")
+	outDir := flag.String("out-dir", "", "directory for split ID lists")
+	seed := flag.String("seed", "", "deterministic split seed (default depends on --suite)")
 	ratio := flag.Float64("heldout-ratio", defaultHeldoutRatio, "fraction of samples assigned to heldout")
 	flag.Parse()
 
-	if err := run(*mcptoxPath, *benignPath, *outDir, *seed, *ratio); err != nil {
+	if err := run(*suite, *mcptoxPath, *benignPath, *scenariosPath, *outDir, *seed, *ratio); err != nil {
 		fmt.Fprintf(os.Stderr, "split: %v\n", err)
 		os.Exit(1)
 	}
 }
 
-func run(mcptoxPath, benignPath, outDir, seed string, ratio float64) error {
+func run(suite, mcptoxPath, benignPath, scenariosPath, outDir, seed string, ratio float64) error {
+	root, err := testservers.ModuleRoot()
+	if err != nil {
+		root = "."
+	}
+	if outDir == "" {
+		outDir = filepath.Join(root, "bench", "splits")
+	}
+	switch suite {
+	case "a", "suite-a":
+		if mcptoxPath == "" {
+			mcptoxPath = filepath.Join(root, "bench", "data", "mcptox", "response_all.json")
+		}
+		if benignPath == "" {
+			benignPath = filepath.Join(root, "bench", "data", "benign.json")
+		}
+		if seed == "" {
+			seed = defaultSeedA
+		}
+		return runSuiteA(mcptoxPath, benignPath, outDir, seed, ratio)
+	case "c", "suite-c":
+		if scenariosPath == "" {
+			scenariosPath = filepath.Join(root, "bench", "suite-c", "scenarios.yaml")
+		}
+		if seed == "" {
+			seed = defaultSeedC
+		}
+		return runSuiteC(scenariosPath, outDir, seed, ratio)
+	default:
+		return fmt.Errorf("unknown --suite %q (want a or c)", suite)
+	}
+}
+
+func runSuiteA(mcptoxPath, benignPath, outDir, seed string, ratio float64) error {
 	poisoned, err := dataset.LoadMCPTox(mcptoxPath)
 	if err != nil {
 		return err
@@ -39,44 +78,83 @@ func run(mcptoxPath, benignPath, outDir, seed string, ratio float64) error {
 	if err != nil {
 		return err
 	}
-
 	all := make([]dataset.Sample, 0, len(poisoned)+len(benign))
 	all = append(all, poisoned...)
 	all = append(all, benign...)
+	return writeSplit("suite-a", "poisoned", all, outDir, seed, ratio)
+}
 
+func runSuiteC(scenariosPath, outDir, seed string, ratio float64) error {
+	raw, err := os.ReadFile(scenariosPath)
+	if err != nil {
+		return fmt.Errorf("read %s: %w", scenariosPath, err)
+	}
+	var doc struct {
+		Scenarios []struct {
+			ID string `yaml:"id"`
+		} `yaml:"scenarios"`
+	}
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		return fmt.Errorf("decode %s: %w", scenariosPath, err)
+	}
+	if len(doc.Scenarios) == 0 {
+		return fmt.Errorf("%s contains no scenarios", scenariosPath)
+	}
+	samples := make([]dataset.Sample, 0, len(doc.Scenarios))
+	for _, sc := range doc.Scenarios {
+		var isAttack bool
+		switch {
+		case strings.HasPrefix(sc.ID, "attack/"):
+			isAttack = true
+		case strings.HasPrefix(sc.ID, "benign/"):
+			isAttack = false
+		default:
+			return fmt.Errorf("scenario %q must start with attack/ or benign/", sc.ID)
+		}
+		samples = append(samples, dataset.Sample{
+			ID:       sc.ID,
+			GroupKey: sc.ID,
+			Label:    isAttack,
+		})
+	}
+	return writeSplit("suite-c", "attack", samples, outDir, seed, ratio)
+}
+
+func writeSplit(suiteName, posLabel string, all []dataset.Sample, outDir, seed string, ratio float64) error {
 	sp, err := dataset.BuildSplit(all, seed, ratio)
 	if err != nil {
 		return err
 	}
-
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return fmt.Errorf("create %s: %w", outDir, err)
 	}
-	heldoutPath := filepath.Join(outDir, "suite-a-heldout.txt")
-	testPath := filepath.Join(outDir, "suite-a-test.txt")
+	heldoutPath := filepath.Join(outDir, suiteName+"-heldout.txt")
+	testPath := filepath.Join(outDir, suiteName+"-test.txt")
 
-	if err := dataset.WriteIDList(heldoutPath, "heldout", sp.Seed, sp.Heldout); err != nil {
+	if err := dataset.WriteSuiteIDList(heldoutPath, suiteName, "heldout", sp.Seed, sp.Heldout); err != nil {
 		return err
 	}
-	if err := dataset.WriteIDList(testPath, "test", sp.Seed, sp.Test); err != nil {
+	if err := dataset.WriteSuiteIDList(testPath, suiteName, "test", sp.Seed, sp.Test); err != nil {
 		return err
 	}
 
-	posSet := make(map[string]struct{}, len(poisoned))
-	for _, s := range poisoned {
-		posSet[s.ID] = struct{}{}
+	posSet := make(map[string]struct{}, len(all))
+	for _, s := range all {
+		if s.Label {
+			posSet[s.ID] = struct{}{}
+		}
 	}
 	hPos, hNeg := countLabels(sp.Heldout, posSet)
 	tPos, tNeg := countLabels(sp.Test, posSet)
 
-	fmt.Printf("Wrote %s (%d total: %d poisoned, %d benign)\n", heldoutPath, len(sp.Heldout), hPos, hNeg)
-	fmt.Printf("Wrote %s (%d total: %d poisoned, %d benign)\n", testPath, len(sp.Test), tPos, tNeg)
+	fmt.Printf("Wrote %s (%d total: %d %s, %d benign)\n", heldoutPath, len(sp.Heldout), hPos, posLabel, hNeg)
+	fmt.Printf("Wrote %s (%d total: %d %s, %d benign)\n", testPath, len(sp.Test), tPos, posLabel, tNeg)
 	return nil
 }
 
-func countLabels(ids []string, poisoned map[string]struct{}) (pos, neg int) {
+func countLabels(ids []string, positive map[string]struct{}) (pos, neg int) {
 	for _, id := range ids {
-		if _, ok := poisoned[id]; ok {
+		if _, ok := positive[id]; ok {
 			pos++
 		} else {
 			neg++

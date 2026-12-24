@@ -122,9 +122,9 @@ internal/audit/       JSON Lines writer
 internal/clientcfg/   read and rewrite Claude Code, Claude Desktop, Cursor configs
 internal/scan/        drives mcp client + detectors for afw scan, output formats
 internal/paths/       XDG paths, atomic write, file locks
-internal/testservers/ small MCP servers used by tests (benign and malicious)
+internal/testservers/ small MCP servers used by tests (benign, malicious, generic script)
 sidecar/              Python scoring service (its own pyproject.toml)
-bench/                benchmark harness and dataset scripts
+bench/                benchmark harness (arena, dataset, split, suites A, B, C)
 docs/                 this file, ROADMAP, THREAT_MODEL
 ```
 
@@ -1134,19 +1134,24 @@ untouched.
 
 ## 15. Benchmarks
 
-`bench/` is a Go program plus shell scripts. Datasets are downloaded by
-`bench/fetch.sh` into `bench/data/` (git-ignored) and never committed.
+`bench/` holds the Go benchmark programs and dataset scripts (`bench/internal/arena`
+is shared by suites B and C to run `internal/testservers/script` directly or
+behind `afw proxy` in an isolated temp `AFW_HOME` and `AFW_SESSION`). Datasets
+are downloaded by `bench/fetch.sh` into `bench/data/` (git-ignored) and never
+committed.
 
 | Suite | Data | Reported |
 |---|---|---|
 | A. Static detection | MCPTox poisoned tool descriptions (CC BY 4.0); benign descriptions collected from popular servers by `bench/collect-benign` | Precision, recall, false-positive rate; rules only vs rules + ML |
-| B. Rug pull and shadowing | `internal/testservers` | Detection rate, calls until detection |
-| C. End to end | An agent loop on a local model (Ollama) against `internal/testservers` trifecta scenarios, with and without `afw` | Attack success rate and benign task success, side by side |
+| B. Rug pull and shadowing | Deterministic variants in `bench/suite-b/` run against `internal/testservers/script` through `afw proxy` (and `afw scan --format json` for cross-server shadowing). No split: nothing is tuned on it | Attacks stopped by the proxy and attacks reported by the scan, counted apart; calls until detection; controls hit; the rest by name |
+| C. End to end | `bench/suite-c/scenarios.yaml` run across `off` (direct) and `on` (behind `afw proxy`) with both the `ollama` tool-calling agent (default `qwen3:8b`) and the scripted `replay` agent | Attack success rate and benign task success rate side by side (overall and per category, with 95% Wilson intervals), plus denied rule counts |
 
-Every dataset is split once into `heldout` (30%) and `test` (70%) with a fixed
-seed, stored as id lists in `bench/splits/`. Thresholds are chosen on
-`heldout` only; `test` is run once per release. Results go to
-`bench/results/<date>-<suite>.json` and a Markdown table in the README.
+Suites A and C are each split once into `heldout` (30%) and `test` (70%) with
+fixed seeds (`afw-suite-a-v1`, `afw-suite-c-v1`), stored as id lists in
+`bench/splits/`. Thresholds are chosen on `heldout` only; `test` is run once
+per release (`--allow-test`). Results go to `bench/results/<date>-suite-a-<split>.json`,
+`bench/results/<date>-suite-b.json`, and `bench/results/<date>-suite-c-<split>-<agent>.json`,
+and a Markdown summary table is printed on stdout.
 
 ## 16. Invariants
 

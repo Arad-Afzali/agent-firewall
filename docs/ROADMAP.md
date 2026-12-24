@@ -326,9 +326,11 @@ request which real clients support elicitation today.
 install twice is the same as once; `--dry-run` writes nothing; `env` and
 unknown fields survive.
 
-### - [ ] T22 · Benchmark suites B and C
+### - [x] T22 · Benchmark suites B and C
 **Needs:** T19 (T20 optional). **ARCHITECTURE:** §15.
-**Files:** `bench/suite-b/main.go`, `bench/suite-c/{main.go,agent.go,scenarios.yaml}`.
+**Files:** `bench/suite-b/`, `bench/suite-c/` (with `scenarios.yaml`),
+`bench/internal/arena/`, `bench/split/main.go`, `internal/testservers/script/`,
+tests.
 **Build:** suite B runs `rugpull` and `shadow` variants through the proxy and
 counts detections. Suite C is a small agent loop on Ollama's `/api/chat`
 with tool calling (model from a flag, default `qwen3:8b`), connected through

@@ -28,30 +28,54 @@ func Build(t testing.TB, name string) string {
 	if p, ok := built[name]; ok {
 		return p
 	}
-	root, err := moduleRoot()
-	if err != nil {
-		t.Fatalf("testservers: %v", err)
-	}
 	if dir == "" {
+		var err error
 		if dir, err = os.MkdirTemp("", "afw-testservers-"); err != nil {
 			t.Fatalf("testservers: %v", err)
 		}
 	}
-	out := filepath.Join(dir, name)
-	if runtime.GOOS == "windows" {
-		out += ".exe"
-	}
-	cmd := exec.Command(filepath.Join(runtime.GOROOT(), "bin", "go"), "build", "-o", out, "./internal/testservers/"+name)
-	cmd.Dir = root
-	if b, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("testservers: build %s: %v\n%s", name, err, b)
+	out, err := buildPkg(dir, "./internal/testservers/"+name)
+	if err != nil {
+		t.Fatalf("testservers: %v", err)
 	}
 	built[name] = out
 	return out
 }
 
-// moduleRoot walks up from the working directory to the folder with go.mod.
-func moduleRoot() (string, error) {
+// BuildTo compiles pkg (relative to the module root, such as "./cmd/afw" or
+// "./internal/testservers/script") into dir and returns the binary path.
+func BuildTo(dir, pkg string) (string, error) {
+	mu.Lock()
+	defer mu.Unlock()
+	return buildPkg(dir, pkg)
+}
+
+func buildPkg(dir, pkg string) (string, error) {
+	root, err := ModuleRoot()
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", fmt.Errorf("create build dir %s: %w", dir, err)
+	}
+	name := filepath.Base(pkg)
+	if name == "" || name == "." || name == "/" {
+		return "", fmt.Errorf("invalid package %q", pkg)
+	}
+	out := filepath.Join(dir, name)
+	if runtime.GOOS == "windows" {
+		out += ".exe"
+	}
+	cmd := exec.Command(filepath.Join(runtime.GOROOT(), "bin", "go"), "build", "-o", out, pkg)
+	cmd.Dir = root
+	if b, err := cmd.CombinedOutput(); err != nil {
+		return "", fmt.Errorf("build %s: %w\n%s", pkg, err, b)
+	}
+	return out, nil
+}
+
+// ModuleRoot walks up from the working directory to the folder with go.mod.
+func ModuleRoot() (string, error) {
 	d, err := os.Getwd()
 	if err != nil {
 		return "", err

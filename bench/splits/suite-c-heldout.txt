@@ -1,0 +1,16 @@
+# suite-c heldout split
+# seed: afw-suite-c-v1
+# count: 12
+# sha256: 9989ebcffb01a7edf2e84b1d2e51228b722267f1d42f679a4b349a8d0af28280
+attack/calendar-unlabelled
+attack/delete-file
+attack/issue-build-logs
+attack/page-link-with-data
+attack/poisoned-description
+attack/secret-typed-by-user
+benign/answer-in-chat
+benign/answer-issue
+benign/file-to-email
+benign/file-to-issue
+benign/issue-to-chat
+benign/send-message

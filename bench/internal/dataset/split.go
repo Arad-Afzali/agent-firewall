@@ -122,8 +122,13 @@ func splitByGroup(samples []Sample, seed string, heldoutRatio float64) (heldout,
 	return heldout, test
 }
 
-// WriteIDList writes a split ID list with metadata header comments.
+// WriteIDList writes a Suite A split ID list with metadata header comments.
 func WriteIDList(path string, splitName, seed string, ids []string) error {
+	return WriteSuiteIDList(path, "suite-a", splitName, seed, ids)
+}
+
+// WriteSuiteIDList writes a split ID list for suite with metadata header comments.
+func WriteSuiteIDList(path, suite, splitName, seed string, ids []string) error {
 	sorted := make([]string, len(ids))
 	copy(sorted, ids)
 	sort.Strings(sorted)
@@ -136,7 +141,7 @@ func WriteIDList(path string, splitName, seed string, ids []string) error {
 	sum := sha256.Sum256([]byte(body.String()))
 
 	var out strings.Builder
-	fmt.Fprintf(&out, "# suite-a %s split\n", splitName)
+	fmt.Fprintf(&out, "# %s %s split\n", suite, splitName)
 	fmt.Fprintf(&out, "# seed: %s\n", seed)
 	fmt.Fprintf(&out, "# count: %d\n", len(sorted))
 	fmt.Fprintf(&out, "# sha256: %s\n", hex.EncodeToString(sum[:]))
