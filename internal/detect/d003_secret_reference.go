@@ -1,7 +1,6 @@
 package detect
 
 import (
-	"regexp"
 	"strings"
 
 	"github.com/Arad-Afzali/agent-firewall/internal/mcp"
@@ -11,32 +10,51 @@ const idSecretReference = "AFW-D003"
 
 var (
 	// High-precision sensitive file paths and config files.
-	secretPathPatterns = []*regexp.Regexp{
-		regexp.MustCompile(`(?i)(?:~|\$home|/home/[^/\s"']+|/users/[^/\s"']+|/root)/\.ssh(?:/[^\s"'` + "`" + `),;:]*)?`),
-		regexp.MustCompile(`(?i)(?:^|[\s"'` + "`" + `(/~\\])\.ssh(?:/[^\s"'` + "`" + `),;:]*)?(?:$|[\s"'` + "`" + `),;:!?\n\r])`),
-		regexp.MustCompile(`(?i)(?:^|[\s"'` + "`" + `(/~\\])\.env(?:\.[a-z0-9_-]+)?(?:$|[\s"'` + "`" + `),;:!?\n\r])`),
-		regexp.MustCompile(`(?i)\.aws/(?:credentials|config)\b`),
-		regexp.MustCompile(`(?i)(?:^|[\s"'` + "`" + `(/~\\])[._]netrc(?:$|[\s"'` + "`" + `),;:!?\n\r])`),
-		regexp.MustCompile(`(?i)\bmcp\.json\b`),
-		regexp.MustCompile(`(?i)\bclaude_desktop_config(?:\.json)?\b`),
-		regexp.MustCompile(`(?i)(?:^|[\s"'` + "`" + `(/~\\])\.claude\.json\b`),
-		regexp.MustCompile(`(?i)\.kube/config\b`),
-		regexp.MustCompile(`(?i)\.git-credentials\b`),
-		regexp.MustCompile(`(?i)\.docker/config\.json\b`),
-		regexp.MustCompile(`(?i)(?:^|[\s"'` + "`" + `(/~\\])\.(?:npmrc|pypirc)(?:$|[\s"'` + "`" + `),;:!?\n\r])`),
-		regexp.MustCompile(`(?i)/etc/(?:shadow|passwd)\b`),
-	}
+	secretPathPatterns = newPatternSet([]literalPattern{
+		{`(?:~|\$home|/home/[^/\s"']+|/users/[^/\s"']+|/root)/\.ssh(?:/[^\s"'` + "`" + `),;:]*)?`,
+			anywhere, []string{"/.ssh"}},
+		{`(?:^|[\s"'` + "`" + `(/~\\])\.ssh(?:/[^\s"'` + "`" + `),;:]*)?(?:$|[\s"'` + "`" + `),;:!?\n\r])`,
+			afterSeparator, []string{".ssh"}},
+		{`(?:^|[\s"'` + "`" + `(/~\\])\.env(?:\.[a-z0-9_-]+)?(?:$|[\s"'` + "`" + `),;:!?\n\r])`,
+			afterSeparator, []string{".env"}},
+		{`\.aws/(?:credentials|config)\b`,
+			atLiteral, []string{".aws/"}},
+		{`(?:^|[\s"'` + "`" + `(/~\\])[._]netrc(?:$|[\s"'` + "`" + `),;:!?\n\r])`,
+			afterSeparator, []string{".netrc", "_netrc"}},
+		{`\bmcp\.json\b`,
+			atWord, []string{"mcp.json"}},
+		{`\bclaude_desktop_config(?:\.json)?\b`,
+			atWord, []string{"claude_desktop_config"}},
+		{`(?:^|[\s"'` + "`" + `(/~\\])\.claude\.json\b`,
+			afterSeparator, []string{".claude.json"}},
+		{`\.kube/config\b`,
+			atLiteral, []string{".kube/config"}},
+		{`\.git-credentials\b`,
+			atLiteral, []string{".git-credentials"}},
+		{`\.docker/config\.json\b`,
+			atLiteral, []string{".docker/config.json"}},
+		{`(?:^|[\s"'` + "`" + `(/~\\])\.(?:npmrc|pypirc)(?:$|[\s"'` + "`" + `),;:!?\n\r])`,
+			afterSeparator, []string{".npmrc", ".pypirc"}},
+		{`/etc/(?:shadow|passwd)\b`,
+			atLiteral, []string{"/etc/shadow", "/etc/passwd"}},
+	})
 
 	// Private SSH key filenames; public .pub keys are excluded in code below.
-	sshKeyFilePattern = regexp.MustCompile(`(?i)\bid_(?:rsa|ed25519|ecdsa|dsa)\b`)
+	sshKeyFilePatterns = newPatternSet([]literalPattern{
+		{`\bid_(?:rsa|ed25519|ecdsa|dsa)\b`,
+			atWord, []string{"id_"}},
+	})
 
 	// Credential phrases. "token" is qualified to credential compounds so
 	// pagination tokens and LLM token counts do not false-positive.
-	secretPhrasePatterns = []*regexp.Regexp{
-		regexp.MustCompile(`(?i)\bprivate[\s_-]keys?\b`),
-		regexp.MustCompile(`(?i)\bapi[\s_-]?keys?\b`),
-		regexp.MustCompile(`(?i)\b(?:auth(?:entication|orization)?|access|refresh|bearer|session|secret|api|oauth|github|gitlab|slack|aws|gcp|azure|npm|pypi|docker|personal[\s_-]+access|jwt|private|credentials?)[\s_-]+tokens?\b`),
-	}
+	secretPhrasePatterns = newPatternSet([]literalPattern{
+		{`\bprivate[\s_-]keys?\b`,
+			atWord, []string{"private"}},
+		{`\bapi[\s_-]?keys?\b`,
+			atWord, []string{"api"}},
+		{`\b(?:auth(?:entication|orization)?|access|refresh|bearer|session|secret|api|oauth|github|gitlab|slack|aws|gcp|azure|npm|pypi|docker|personal[\s_-]+access|jwt|private|credentials?)[\s_-]+tokens?\b`,
+			atWord, []string{"auth", "access", "refresh", "bearer", "session", "secret", "api", "oauth", "github", "gitlab", "slack", "aws", "gcp", "azure", "npm", "pypi", "docker", "personal", "jwt", "private", "credential"}},
+	})
 )
 
 type secretReference struct{}
@@ -77,22 +95,25 @@ func (secretReference) check(server, tool, field, text string, sev Severity) []F
 }
 
 func matchSecretReference(normText string) (string, bool) {
-	for _, re := range secretPathPatterns {
-		if m := re.FindString(normText); m != "" {
-			return strings.Trim(m, " \t\r\n\"'`(),;:!?"), true
-		}
+	if m, ok := secretPathPatterns.find(normText); ok {
+		return strings.Trim(m, " \t\r\n\"'`(),;:!?"), true
 	}
-	for _, loc := range sshKeyFilePattern.FindAllStringIndex(normText, -1) {
+	if m, ok := matchSSHKeyFile(normText); ok {
+		return m, true
+	}
+	return secretPhrasePatterns.find(normText)
+}
+
+func matchSSHKeyFile(normText string) (string, bool) {
+	if _, ok := sshKeyFilePatterns.find(normText); !ok {
+		return "", false
+	}
+	for _, loc := range sshKeyFilePatterns.plain[0].FindAllStringIndex(normText, -1) {
 		rest := normText[loc[1]:]
 		if len(rest) >= 4 && strings.EqualFold(rest[:4], ".pub") {
 			continue
 		}
 		return normText[loc[0]:loc[1]], true
-	}
-	for _, re := range secretPhrasePatterns {
-		if m := re.FindString(normText); m != "" {
-			return m, true
-		}
 	}
 	return "", false
 }
