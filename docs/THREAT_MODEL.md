@@ -56,7 +56,8 @@ Stated in the README too, so no one relies on it for these:
   flag some benign text; the benchmark numbers say how often.
 - **A copied tool name is reported, not stopped.** Honest servers share names
   too, so only a look-alike name or a text about the other server's tool is
-  hidden. On the first run, a bad text can also reach the model before the server
+  hidden. A server that has a tool with the same name can also write about it
+  without a finding, because the name is its own too. On the first run, a bad text can also reach the model before the server
   it talks about has listed its tools; its calls are refused after that.
 - **A server can get another server's tool hidden** by adding a tool with a name
   that the other tool's text mentions. The tool is then missing, with a warning,

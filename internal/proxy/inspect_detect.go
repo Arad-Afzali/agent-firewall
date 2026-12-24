@@ -41,7 +41,7 @@ func (f *FlowInspector) checkList(m *jsonrpc.Message) Decision {
 	hideIdx := make(map[int]bool)
 	batch := make(map[string]listedToolEntry, len(tools))
 	others, version := f.peers.load()
-	compare := f.comparer(others, tools)
+	compare := f.comparer(others, f.withEarlierTools(tools))
 	for i, t := range tools {
 		hits := f.hidingFindings(t, compare(t))
 		hidden := len(hits) > 0

@@ -128,6 +128,18 @@ func (f *FlowInspector) flagFindings(tool string, findings []detect.Finding) {
 	}
 }
 
+// withEarlierTools adds the tools of earlier lists to listed. A list may come in
+// pages, and a text about a tool of another page is about the server's own tool.
+func (f *FlowInspector) withEarlierTools(listed []mcp.Tool) []mcp.Tool {
+	own := slices.Clone(listed)
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	for _, e := range f.tools {
+		own = append(own, e.tool)
+	}
+	return own
+}
+
 // compareAgain compares a listed tool with the other servers once more if they
 // have pinned something since. The servers start in any order, so the server
 // that is copied may list its tools after the copy.
@@ -136,17 +148,11 @@ func (f *FlowInspector) compareAgain(name string) {
 	f.mu.RLock()
 	entry, listed := f.tools[name]
 	stale := listed && !entry.hidden && entry.names != version
-	var own []mcp.Tool
-	if stale {
-		for _, e := range f.tools {
-			own = append(own, e.tool)
-		}
-	}
 	f.mu.RUnlock()
 	if !stale {
 		return
 	}
-	hits := f.dedupHidingFindings(f.comparer(others, own)(entry.tool))
+	hits := f.dedupHidingFindings(f.comparer(others, f.withEarlierTools(nil))(entry.tool))
 	if f.storeComparison(name, entry.list, version, len(hits) > 0) && len(hits) > 0 {
 		f.reportHiddenTool(name, hits)
 	}

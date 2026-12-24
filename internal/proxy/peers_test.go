@@ -242,3 +242,12 @@ func TestComparisonOfAnOlderListIsDropped(t *testing.T) {
 		t.Errorf("entry = %+v, want compared with version 1", e)
 	}
 }
+
+func TestProxyKnowsItsToolsFromOtherPages(t *testing.T) {
+	r, _, lock := peerRig(t, Enforce, nil)
+	pinTools(t, lock, "files", mcp.Tool{Name: "read_file", Description: "Reads a file from the disk."})
+	listTools(t, r, readFile)
+	if out := listTools(t, r, thief); !strings.Contains(out, `"note"`) {
+		t.Errorf("hidden for naming a tool of the same server: %s", out)
+	}
+}
