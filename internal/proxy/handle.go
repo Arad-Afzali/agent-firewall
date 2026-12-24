@@ -15,7 +15,7 @@ type outcome struct {
 }
 
 // handle decides the fate of one message and does the bookkeeping.
-func (p *proxy) handle(ctx context.Context, d *dir, m *jsonrpc.Message) outcome {
+func (p *proxy) handle(ctx context.Context, d *dir, m *jsonrpc.Message, raw []byte) outcome {
 	var req *Pending
 	switch m.Kind() {
 	case jsonrpc.Response:
@@ -31,12 +31,22 @@ func (p *proxy) handle(ctx context.Context, d *dir, m *jsonrpc.Message) outcome 
 			return outcome{}
 		}
 	case jsonrpc.Request:
+		if !d.toClient && m.Method == "initialize" {
+			p.noteInitialize(m.Params)
+		}
 		if d.toClient && p.mode == Enforce && hasOwnPrefix(*m.ID) {
 			p.log("frame.drop", "from server: request id in the reserved afw- namespace")
 			return outcome{reply: errorReply(m.ID, codeInvalidRequest, "afw: request id is reserved")}
 		}
+	case jsonrpc.Notification:
+		if !d.toClient && m.Method == "notifications/cancelled" && p.cancelHeld(m.Params) {
+			return outcome{} // drop: the server never saw the held call
+		}
 	}
 	dec, panicked := p.inspect(ctx, d, m, req)
+	if p.mode == Enforce && !panicked && dec.Kind == Ask && p.tryHold(ctx, d, m, raw, dec) {
+		return outcome{}
+	}
 	out := p.apply(m, dec, panicked)
 	if out.send != nil && out.send.Kind() == jsonrpc.Request && !d.record.add(out.send) {
 		p.log("frame.drop", fmt.Sprintf("from %s: too many pending requests", d.from))
@@ -80,7 +90,7 @@ func (p *proxy) apply(m *jsonrpc.Message, dec Decision, panicked bool) outcome {
 	switch dec.Kind {
 	case Drop:
 		return outcome{}
-	case Replace, Answer:
+	case Replace, Answer, Ask:
 		if dec.Msg == nil || dec.Msg.Kind() == jsonrpc.Invalid {
 			p.log("frame.drop", "inspector returned no valid message")
 			return outcome{}

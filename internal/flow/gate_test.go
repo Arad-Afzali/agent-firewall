@@ -91,6 +91,9 @@ func TestGateEnforceApproveAndAudit(t *testing.T) {
 	if res.Action != Ask || res.ID == "" || strings.Join(res.Rules, ",") != "trifecta" {
 		t.Fatalf("first Check = %+v", res)
 	}
+	if !res.State.Tainted || !res.State.Private || len(res.State.TaintedBy) != 1 || len(res.State.PrivateBy) != 1 {
+		t.Fatalf("first Check State = %+v", res.State)
+	}
 
 	if _, err := approveID(approvals, res.ID); err != nil {
 		t.Fatal(err)

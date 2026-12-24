@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/Arad-Afzali/agent-firewall/internal/jsonrpc"
@@ -45,45 +46,76 @@ func (o *ownRequests) forget(id jsonrpc.ID) {
 }
 
 // deliver hands response m to the waiting askClient and reports whether it
-// was one the proxy was waiting for.
+// belongs to a request the proxy has issued (afw-1 to afw-<last>). Late or
+// duplicate answers to an issued id are consumed so they never reach the server.
 func (o *ownRequests) deliver(m *jsonrpc.Message) bool {
 	s, ok := stringID(*m.ID)
 	if !ok {
 		return false
 	}
+	n, isOwn := parseOwnID(s)
 	o.mu.Lock()
 	ch, found := o.m[s]
 	delete(o.m, s)
+	issued := isOwn && n <= o.next
 	o.mu.Unlock()
 	if found {
 		ch <- m // buffered, one send per entry
 	}
-	return found
+	return found || issued
+}
+
+// parseOwnID parses "afw-<n>" for positive integers with canonical decimal
+// formatting (no leading zero or sign), matching what register issues.
+func parseOwnID(s string) (int64, bool) {
+	rest, ok := strings.CutPrefix(s, ownPrefix)
+	if !ok || rest == "" || rest[0] < '1' || rest[0] > '9' {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(rest, 10, 64)
+	if err != nil || n < 1 {
+		return 0, false
+	}
+	return n, strconv.FormatInt(n, 10) == rest
 }
 
 // askClient sends a request of the proxy's own to the client and waits for
 // the answer. The answer is consumed by the client-to-server pump and never
 // reaches the server. Used by the ask flow (ARCHITECTURE §9).
 func (p *proxy) askClient(ctx context.Context, method string, params any) (*jsonrpc.Message, error) {
+	_, m, err := p.askClientID(ctx, method, params)
+	return m, err
+}
+
+// askClientID behaves like askClient and also returns the issued request id
+// once the request has been written to the client.
+func (p *proxy) askClientID(ctx context.Context, method string, params any) (jsonrpc.ID, *jsonrpc.Message, error) {
+	select {
+	case <-ctx.Done():
+		return jsonrpc.ID{}, nil, fmt.Errorf("proxy: ask %s: %w", method, ctx.Err())
+	case <-p.quit:
+		return jsonrpc.ID{}, nil, errProxyClosed
+	default:
+	}
 	id, ch := p.own.register()
 	defer p.own.forget(id)
 	req := &jsonrpc.Message{JSONRPC: "2.0", ID: &id, Method: method}
 	if params != nil {
 		b, err := json.Marshal(params)
 		if err != nil {
-			return nil, fmt.Errorf("proxy: ask %s: encode: %w", method, err)
+			return jsonrpc.ID{}, nil, fmt.Errorf("proxy: ask %s: encode: %w", method, err)
 		}
 		req.Params = b
 	}
 	if err := p.send(p.toClient, req); err != nil {
-		return nil, fmt.Errorf("proxy: ask %s: %w", method, err)
+		return jsonrpc.ID{}, nil, fmt.Errorf("proxy: ask %s: %w", method, err)
 	}
 	select {
 	case m := <-ch:
-		return m, nil
+		return id, m, nil
 	case <-ctx.Done():
-		return nil, fmt.Errorf("proxy: ask %s: %w", method, ctx.Err())
+		return id, nil, fmt.Errorf("proxy: ask %s: %w", method, ctx.Err())
 	case <-p.quit:
-		return nil, errProxyClosed
+		return id, nil, errProxyClosed
 	}
 }

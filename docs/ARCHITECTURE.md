@@ -244,7 +244,8 @@ func (g *Gate) Check(ctx, c Call) Result // Verdict plus the id for `afw allow`
 working directory, then runs two pumps.
 
 **client→server pump** reads the client's stdin line by line:
-- `initialize` request: remember the client's capabilities (needed for ask,
+- `initialize` request: remember whether the client's last `initialize`
+  declared form elicitation support (needed for ask,
   [section 9](#9-decisions-allow-hide-deny-ask)), forward.
 - `tools/call` request: look up the tool in the last `tools/list` the proxy
   saw, get its labels, ask the flow engine. A `tools/call` for a tool never
@@ -257,14 +258,20 @@ working directory, then runs two pumps.
   params (missing or non-string `uri`/`name` or undecodable params are refused
   with `-32602` in enforce), get labels from `ResourceLabels` or
   `PromptLabels`, and ask the flow engine with `Tool.Name` set to the method
-  and `Args` set to the raw params. Deny/Ask is answered with JSON-RPC error
-  `-32603` using the same text and `afw allow` hint as a tool denial.
+  and `Args` set to the raw params. Deny is answered with JSON-RPC error
+  `-32603` using the same text and `afw allow` hint as a tool denial; Ask uses
+  elicitation or falls back to that `-32603` error (section 9).
+- `notifications/cancelled`: if `params.requestId` matches a call currently
+  held for elicitation, withdraw that call, cancel the proxy's elicitation
+  request, send no reply for the call, and drop the notification (the server
+  never saw the call). Otherwise forward.
 - `tools/call`, `resources/read`, `resources/subscribe` and `prompts/get`
   notifications (no `id`): dropped in enforce mode and logged as `frame.drop`,
   because a server may still run them while skipping response checks.
   Forwarded and logged in monitor mode.
-- A response to a request the **proxy** sent (id starts with `afw-`): consume
-  it, never forward.
+- A response to a request the **proxy** has issued (`afw-1` to `afw-<last>`):
+  always consume it, even when nothing waits for it any more, never forward.
+  Other `afw-` ids are forwarded.
 - Anything else: forward untouched.
 
 **server→client pump** reads the child's stdout line by line:
@@ -353,28 +360,33 @@ exits, the proxy drains its stdout, then exits with the child's code.
 server response answers, or nil. The CLI chains inspectors in the order pins,
 ML, flow, so the flow inspector sees each `tools/list` after pins removed
 tools. A `Decision` is `Forward` (the zero value;
-the exact bytes received go on), `Replace` (send `Msg` instead), `Drop`, or
+the exact bytes received go on), `Replace` (send `Msg` instead), `Drop`,
 `Answer` (send `Msg` back to the side the message came from, forward
-nothing). In a batch each element is decided on its own: if all are
-forwarded the original line goes out, otherwise the array is rebuilt from the
-survivors (nothing is sent if none survive) and answers go back as separate
-lines. In `monitor` mode only `Forward` is honoured, so monitor never changes
-traffic. An invalid `Replace` or `Answer` (nil or not valid JSON-RPC) is
-dropped in enforce mode.
+nothing), or `Ask` (hold a client request and prompt the user via
+`elicitation/create`, falling back to `Msg` when the client cannot be asked).
+In a batch each element is decided on its own: if all are forwarded the
+original line goes out, otherwise the array is rebuilt from the survivors
+(nothing is sent if none survive), held elements leave the batch and go out on
+their own line if approved later, and answers go back as separate lines. In
+`monitor` mode only `Forward` is honoured, so monitor never changes traffic
+and never asks. An invalid `Replace`, `Answer` or fallback `Ask` (nil or not
+valid JSON-RPC) is dropped in enforce mode.
 
 **Ids.** Table keys are canonical, not the raw bytes (`"\u0061"` equals
 `"a"`, `1.0` equals `1`), because a client matches ids by value and a server
 could otherwise answer under a spelling the proxy does not know. The proxy's
-own requests use string ids `afw-<n>`. A client response with an `afw-` id the
-proxy is waiting for is consumed; any other is forwarded. A server request
+own requests use string ids `afw-<n>`. A client response whose id the proxy
+has issued (`afw-1` to `afw-<last>`) is always consumed, even after the proxy
+stopped waiting for it; any other `afw-` id is forwarded. A server request
 with an `afw-` id would collide with them: in enforce mode it is dropped,
 logged as `frame.drop`, and answered with error -32600; in monitor mode it is
 forwarded.
 
-**Panics.** Each message is inspected under `recover`. Enforce: the message is
-dropped and, if it was a request, the sender gets error -32603 ("afw:
-internal error, message blocked"). Monitor: the message is forwarded
-unchanged. Both log `inspector.panic` with the panic's type, never its value.
+**Panics.** Each message (and each held-call goroutine) is inspected under
+`recover`. Enforce: the message is dropped and, if it was a request, the
+sender gets error -32603 ("afw: internal error, message blocked"). Monitor:
+the message is forwarded unchanged. Both log `inspector.panic` with the
+panic's type, never its value.
 
 **Invalid lines.** The log holds only the line's SHA-256 and length.
 
@@ -720,19 +732,78 @@ Records are deleted after an hour. At most 200 wait; after that new calls are
 blocked without an id, so that a flood cannot push out the call the user is
 looking at.
 
-**Ask.** If the client's `initialize` declared `capabilities.elicitation`,
-the proxy sends its own request to the client:
+**Ask.** Applies in enforce mode when `Gate.Check` returns `Ask` with an
+approval id (for `tools/call`, `resources/read`, `resources/subscribe`, and
+`prompts/get`). Monitor mode never asks.
 
-```json
-{"jsonrpc":"2.0","id":"afw-1","method":"elicitation/create","params":{
- "message":"afw: github.create_issue would send data out after this session read untrusted content and private data. Allow this call?",
- "requestedSchema":{"type":"object","properties":{}}}}
-```
+- **Capability shapes.** The proxy inspects every client `initialize` request
+  (the last one wins). A client is askable only when
+  `params.capabilities.elicitation` is an empty JSON object (`{}`) or a JSON
+  object containing a `form` object (for example `{"form": {}}` or
+  `{"form": {}, "url": {}}`). An object with only `url`, `null`, a boolean, a
+  string, an array, or no `initialize` at all means not askable. Clients on
+  MCP `2026-07-28` send no `initialize` and must not be sent requests, so they
+  fall back to the denial with the `afw allow` hint.
+- **Fallback and limits.** When the client is not askable, `Question` is nil,
+  the request id is already held, 16 calls are already held, or `Gate.Check`
+  recorded no approval id, the proxy answers immediately with the fallback
+  denial (`isError` result for `tools/call`, `-32603` error for non-tool
+  methods) including the `afw allow` hint.
+- **Holding and question text.** Otherwise the client pump records the call in
+  the held table without blocking and starts a goroutine that sends
+  `elicitation/create` (`id: "afw-<n>"`) with an empty object schema
+  (`{"type":"object","properties":{}}`) and a plain-text `message`:
 
-The original `tools/call` waits (other traffic keeps flowing). `action:
-accept` → forward it; anything else, an error or 120 s with no answer → Deny.
-Without elicitation support (and until elicitation is implemented in T20), Ask
-becomes Deny with the `afw allow` hint.
+  ```text
+  afw: allow this one call?
+  Tool "post" of server "egress"
+  Why it is held: This session has read untrusted content and private data, so sending data out is restricted.
+  Untrusted content came from "untrusted" ("get_issue"); private data from "filesystem" ("read_file").
+  Arguments, written by the model: {"url":"https://..."}
+  ```
+
+  The provenance line uses the first `TaintedBy` and `PrivateBy` events from
+  the session state and is omitted when empty. Everything between the fixed
+  words is treated as hostile: names are sanitized with `pin.Sanitize` to 80
+  runes and quoted; arguments are compacted with `json.Compact`, non-printable
+  runes (including newlines and bidi controls) are escaped as `\uXXXX`, and
+  arguments past 600 runes are cut with `(cut, N characters in all)`. Markdown
+  link and image syntax `](` is rewritten as `] (` and `<` as `\u003c`, so a client rendering
+  Markdown or HTML cannot fetch a remote image before the user answers, and no
+  external newline can start a line of its own. Other traffic keeps flowing in
+  both directions while the call waits. In a batch, a held element leaves the
+  batch and, if approved later, is forwarded on its own line.
+- **Answers (fail closed).** Only an explicit lowercase `"action":"accept"`
+  from the client to a question still waiting in the held table lets a call
+  through:
+  - `accept`: under one per-proxy mutex, `Resolve` approves exactly this
+    call (`Approvals.ApproveCall`, by its full hash) and the proxy runs the
+    full inspector chain on the original message again. The second inspection
+    consumes the approval via `Gate.Check` (`Take`), binding it to session,
+    server, tool, arguments and rules, and catches tools hidden or session
+    changes that happened during the wait. If that inspection blocks the call,
+    the approval is revoked, so no later call can use it. A second `Ask` is answered with its
+    fallback denial and never asked again. If forwarded unchanged, the exact
+    original bytes (single line or raw batch element) are written to the
+    server and recorded in `c2s`.
+  - `decline`: answers with `"The user declined this call. Do not try it again."`
+    and no `afw allow` hint.
+  - `cancel` (dismissed), timeout (`AskTimeout`, default 120 s), JSON-RPC
+    error reply, unreadable result, or any other or missing action: answers
+    with the normal denial saying nobody answered and keeping the `afw allow`
+    hint.
+- **Cancellation, late answers, and shutdown.** If the client sends
+  `notifications/cancelled` whose `params.requestId` is a held call, whoever
+  takes the entry out of the held table first wins: the held call is never
+  both answered and forwarded and never forwarded after cancellation, no reply
+  is sent for the call, and the notification is dropped. When the proxy stops
+  waiting (timeout or client cancellation), it sends the client
+  `notifications/cancelled` with `{"requestId":"afw-N","reason":"..."}` so the
+  dialog can close. Late or duplicate client responses to any id the proxy has
+  issued (`afw-1` to `afw-<last>`) are always consumed. When the client closes
+  stdin or the proxy shuts down, held calls are withdrawn at once without
+  writing replies, and `Run` waits on its `WaitGroup` after `p.quit` closes so
+  no goroutine outlives `Run`.
 
 ## 10. Policy file
 
@@ -822,13 +893,19 @@ The audit record has no severity field: events the table calls high severity
 (`pin.changed`, `pin.duplicate`, `pin.command_changed`, `pin.lock_error`) start
 their `detail` with `high:`.
 
-**Never logged:** raw arguments, raw tool outputs, environment variables.
-Evidence strings from detectors are logged, capped at 200 bytes. For tool
-outputs only the rules that set `Tainted` log evidence and the full field path;
-in the other rules both could be a piece of a private file.
+**Never logged:** raw arguments, raw tool outputs, elicitation question text,
+environment variables. Evidence strings from detectors are logged, capped at
+200 bytes. For tool outputs only the rules that set `Tainted` log evidence and
+the full field path; in the other rules both could be a piece of a private
+file.
 
-`call.ask` means the call was held. It went through only if `call.approved`
-follows; until T20 it never does, and the approved retry is a `call.allow`.
+`call.ask` means the call was held. If the user accepts through elicitation,
+the second `Gate.Check` logs `call.allow` (`approved by the user`) or
+`call.deny` if another rule now fails. Every non-accept elicitation outcome
+(decline, dismiss, timeout, failure, withdrawal) logs `call.deny` with the
+tool, rules, argument hash and a fixed detail. Out-of-band approval through
+`afw allow` logs `call.approved`, and the next matching retry logs
+`call.allow`.
 
 ## 12. The scoring sidecar
 
@@ -949,10 +1026,11 @@ each one; most have a test.
 
 1. **stdout is the protocol.** Nothing but JSON-RPC lines from the pumps is
    ever written to stdout. Logs and warnings go to stderr or the audit log.
-2. **Fail closed in enforce mode.** A panic in an inspector, an unreadable
-   policy or a corrupt lock file denies the affected call or hides the
-   affected tool; it never forwards unchecked. Each pump recovers panics
-   per message.
+2. **Fail closed in enforce mode.** A panic in an inspector or held-call
+   goroutine, an unreadable policy, a corrupt lock file, or an ambiguous
+   elicitation reply denies the affected call or hides the affected tool; it
+   never forwards unchecked. Each pump and held goroutine recovers panics per
+   message.
 3. **Bytes in, bytes out.** A message the proxy did not change is forwarded
    byte for byte.
 4. **No secrets at rest.** Arguments and outputs are hashed before logging.

@@ -39,15 +39,34 @@ func denyCallText(res flow.Result) string {
 	return text
 }
 
-// denyCallReply formats a blocked tools/call as an isError result.
-func denyCallReply(id *jsonrpc.ID, res flow.Result) *jsonrpc.Message {
-	return callErrorResult(id, denyCallText(res))
+// denyReply wraps text as an isError tools/call result or a -32603 error.
+func denyReply(id *jsonrpc.ID, text string, isToolCall bool) *jsonrpc.Message {
+	if isToolCall {
+		return callErrorResult(id, text)
+	}
+	return errorReply(id, codeInternal, text)
 }
 
-// denyErrorReply formats a blocked request for methods without an isError
-// result shape (resources/read, resources/subscribe, prompts/get) as -32603.
-func denyErrorReply(id *jsonrpc.ID, res flow.Result) *jsonrpc.Message {
-	return errorReply(id, codeInternal, denyCallText(res))
+// declineCallText formats a denial when the user explicitly declined a call
+// via elicitation, without the afw allow hint.
+func declineCallText(res flow.Result) string {
+	rules := strings.Join(res.Rules, ", ")
+	if rules == "" {
+		rules = "policy"
+	}
+	return fmt.Sprintf("Blocked by afw (%s): The user declined this call. Do not try it again.", rules)
+}
+
+// noAnswerCallText formats a normal denial with the afw allow hint and a
+// reason explaining that nobody answered the prompt.
+func noAnswerCallText(res flow.Result, suffix string) string {
+	cp := res
+	if cp.Reason == "" {
+		cp.Reason = suffix
+	} else {
+		cp.Reason = cp.Reason + " " + suffix
+	}
+	return denyCallText(cp)
 }
 
 // withholdSessionStateReply withholds a response when the session store could

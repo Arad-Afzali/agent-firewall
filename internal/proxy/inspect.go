@@ -22,12 +22,44 @@ const (
 	// Answer sends Decision.Msg back to the side the message came from and
 	// does not forward the message.
 	Answer
+	// Ask holds the request while asking the client via elicitation/create.
+	// Decision.Msg is the fallback denial when the client cannot be asked.
+	Ask
 )
+
+// AskAnswer is the outcome of asking the client about a held call.
+// The zero value fails closed.
+type AskAnswer int
+
+const (
+	// Failed means the client returned an error, unreadable result, or unknown action.
+	Failed AskAnswer = iota
+	// Accepted means the user explicitly accepted the call ("action":"accept").
+	Accepted
+	// Declined means the user explicitly declined the call ("action":"decline").
+	Declined
+	// Dismissed means the user dismissed or cancelled the dialog ("action":"cancel").
+	Dismissed
+	// NoAnswer means the question timed out with no answer.
+	NoAnswer
+	// Withdrawn means the client cancelled the held call or the proxy is closing.
+	Withdrawn
+)
+
+// Question describes a user prompt for an Ask decision.
+type Question struct {
+	Text    string                           // shown to the user
+	Resolve func(AskAnswer) *jsonrpc.Message // nil: approved, inspect the call again; else the denial to send
+	// Revoke takes the approval back when the second inspection blocks the
+	// call after all, so that no later call can use it. May be nil.
+	Revoke func()
+}
 
 // Decision is an Inspector's verdict on one message. The zero value forwards.
 type Decision struct {
-	Kind Kind
-	Msg  *jsonrpc.Message // for Replace and Answer
+	Kind     Kind
+	Msg      *jsonrpc.Message // for Replace, Answer, and Ask fallback
+	Question *Question        // for Ask
 }
 
 // ReplaceWith builds a Replace decision.
@@ -35,6 +67,11 @@ func ReplaceWith(m *jsonrpc.Message) Decision { return Decision{Kind: Replace, M
 
 // AnswerWith builds an Answer decision.
 func AnswerWith(m *jsonrpc.Message) Decision { return Decision{Kind: Answer, Msg: m} }
+
+// AskWith builds an Ask decision with a fallback denial message and question.
+func AskWith(fallback *jsonrpc.Message, q *Question) Decision {
+	return Decision{Kind: Ask, Msg: fallback, Question: q}
+}
 
 // DropMessage builds a Drop decision.
 func DropMessage() Decision { return Decision{Kind: Drop} }

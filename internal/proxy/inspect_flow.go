@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/Arad-Afzali/agent-firewall/internal/audit"
@@ -14,6 +15,7 @@ import (
 	"github.com/Arad-Afzali/agent-firewall/internal/flow"
 	"github.com/Arad-Afzali/agent-firewall/internal/jsonrpc"
 	"github.com/Arad-Afzali/agent-firewall/internal/mcp"
+	"github.com/Arad-Afzali/agent-firewall/internal/pin"
 	"github.com/Arad-Afzali/agent-firewall/internal/policy"
 )
 
@@ -204,8 +206,62 @@ func (f *FlowInspector) checkToolCallRequest(ctx context.Context, m *jsonrpc.Mes
 	if res.Action == flow.Allow {
 		return Decision{}
 	}
-	// Elicitation is T20, so Ask falls back to Deny with the afw allow hint.
-	return AnswerWith(denyCallReply(m.ID, res))
+	return f.denyOrAsk(m.ID, call, res, true)
+}
+
+func (f *FlowInspector) denyOrAsk(id *jsonrpc.ID, call flow.Call, res flow.Result, isToolCall bool) Decision {
+	fallback := denyReply(id, denyCallText(res), isToolCall)
+	if res.Action != flow.Ask || res.ID == "" || f.cfg.Approvals == nil {
+		return AnswerWith(fallback)
+	}
+	return AskWith(fallback, &Question{
+		Text: formatQuestion(call, res),
+		Resolve: func(ans AskAnswer) *jsonrpc.Message {
+			return f.resolveAsk(id, call, res, ans, isToolCall)
+		},
+		Revoke: func() {
+			if err := f.cfg.Approvals.Revoke(f.session, call, res.Verdict); err != nil {
+				f.warn("could not take back an unused approval: %s", pin.Sanitize(err.Error(), 200))
+			}
+		},
+	})
+}
+
+func (f *FlowInspector) resolveAsk(id *jsonrpc.ID, call flow.Call, res flow.Result, ans AskAnswer, isToolCall bool) *jsonrpc.Message {
+	switch ans {
+	case Accepted:
+		err := f.cfg.Approvals.ApproveCall(f.session, call, res.Verdict)
+		if err != nil {
+			f.auditAskDeny(call, res, "approval could not be recorded")
+			return denyReply(id, denyCallText(res), isToolCall)
+		}
+		return nil
+	case Declined:
+		f.auditAskDeny(call, res, "the user declined")
+		return denyReply(id, declineCallText(res), isToolCall)
+	case Dismissed:
+		f.auditAskDeny(call, res, "the user dismissed the prompt")
+		return denyReply(id, noAnswerCallText(res, "The approval prompt was dismissed, so nobody answered."), isToolCall)
+	case NoAnswer:
+		f.auditAskDeny(call, res, "no answer in time")
+		return denyReply(id, noAnswerCallText(res, "Nobody answered the approval prompt in time."), isToolCall)
+	case Withdrawn:
+		f.auditAskDeny(call, res, "call withdrawn")
+		return nil
+	default:
+		f.auditAskDeny(call, res, "elicitation failed")
+		return denyReply(id, noAnswerCallText(res, "The approval prompt failed, so nobody answered."), isToolCall)
+	}
+}
+
+func (f *FlowInspector) auditAskDeny(call flow.Call, res flow.Result, detail string) {
+	f.logEvent(audit.Event{
+		Event:      "call.deny",
+		Tool:       call.Tool.Name,
+		Rule:       strings.Join(res.Rules, ","),
+		ArgsSHA256: audit.HashArgs(call.Args),
+		Detail:     detail,
+	})
 }
 
 // ServerToClient scans server responses, hides poisoned list entries or

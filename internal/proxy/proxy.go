@@ -9,6 +9,8 @@ import (
 	"io"
 	"os"
 	"strconv"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Arad-Afzali/agent-firewall/internal/audit"
@@ -38,6 +40,7 @@ func (m Mode) String() string {
 const (
 	defaultStdinGrace = 5 * time.Second
 	defaultDrainGrace = 2 * time.Second
+	defaultAskTimeout = 120 * time.Second
 )
 
 // Options configures Run.
@@ -71,6 +74,9 @@ type Options struct {
 	// the server exited. A grandchild that kept the pipe open would otherwise
 	// hold Run forever. 0 means 2 s.
 	DrainGrace time.Duration
+	// AskTimeout is how long a held call waits for the client's answer to
+	// elicitation/create before denying it. 0 means 120 s.
+	AskTimeout time.Duration
 }
 
 func (o Options) normalize() (Options, error) {
@@ -95,6 +101,9 @@ func (o Options) normalize() (Options, error) {
 	if o.DrainGrace <= 0 {
 		o.DrainGrace = defaultDrainGrace
 	}
+	if o.AskTimeout <= 0 {
+		o.AskTimeout = defaultAskTimeout
+	}
 	return o, nil
 }
 
@@ -115,7 +124,16 @@ type proxy struct {
 	s2c *pendingTable // server requests the client has not answered
 	own *ownRequests
 
-	quit chan struct{} // closed when Run is done
+	askTimeout time.Duration
+	canAsk     atomic.Bool
+	heldMu     sync.Mutex
+	held       map[string]*heldCall
+	closing    bool // guarded by heldMu
+	resolveMu  sync.Mutex
+	wg         sync.WaitGroup
+
+	quit     chan struct{} // closed when Run is done
+	quitOnce sync.Once
 }
 
 // newProxy builds the shared state over two destinations. Run passes the
@@ -130,21 +148,30 @@ func newProxy(o Options, server, client io.Writer) *proxy {
 	if o.Audit == nil {
 		o.Audit = audit.Discard
 	}
-	return &proxy{
-		name:     o.Name,
-		session:  defaultSession(o.Session),
-		mode:     o.Mode,
-		audit:    o.Audit,
-		insp:     o.Inspector,
-		maxLine:  o.MaxLine,
-		stderr:   o.Stderr,
-		toServer: jsonrpc.NewWriter(server),
-		toClient: jsonrpc.NewWriter(client),
-		c2s:      newPendingTable(),
-		s2c:      newPendingTable(),
-		own:      newOwnRequests(),
-		quit:     make(chan struct{}),
+	if o.AskTimeout <= 0 {
+		o.AskTimeout = defaultAskTimeout
 	}
+	return &proxy{
+		name:       o.Name,
+		session:    defaultSession(o.Session),
+		mode:       o.Mode,
+		audit:      o.Audit,
+		insp:       o.Inspector,
+		maxLine:    o.MaxLine,
+		stderr:     o.Stderr,
+		toServer:   jsonrpc.NewWriter(server),
+		toClient:   jsonrpc.NewWriter(client),
+		c2s:        newPendingTable(),
+		s2c:        newPendingTable(),
+		own:        newOwnRequests(),
+		askTimeout: o.AskTimeout,
+		held:       map[string]*heldCall{},
+		quit:       make(chan struct{}),
+	}
+}
+
+func (p *proxy) closeQuit() {
+	p.quitOnce.Do(func() { close(p.quit) })
 }
 
 func (p *proxy) log(event, detail string) {

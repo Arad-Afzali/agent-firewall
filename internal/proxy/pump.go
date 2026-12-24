@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -92,9 +93,20 @@ func (p *proxy) invalidLine(d *dir, line []byte) error {
 // process runs every message of one line through the inspector and writes
 // what survives.
 func (p *proxy) process(ctx context.Context, d *dir, line []byte, msgs []*jsonrpc.Message) error {
+	batch := isBatch(line)
+	var raws []json.RawMessage
+	if batch {
+		raws = splitBatch(line, len(msgs))
+	}
 	outs := make([]outcome, len(msgs))
 	for i, m := range msgs {
-		outs[i] = p.handle(ctx, d, m)
+		var raw []byte
+		if !batch {
+			raw = line
+		} else if raws != nil {
+			raw = bytes.Clone(raws[i])
+		}
+		outs[i] = p.handle(ctx, d, m, raw)
 	}
 	if out := p.assemble(line, msgs, outs); out != nil {
 		if err := d.dst.WriteLine(out); err != nil {
