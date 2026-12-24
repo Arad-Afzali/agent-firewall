@@ -351,6 +351,16 @@ missing is in the `test` split of suite C.
 **Done when:** calendar tool names get the label and no tool of the benign set
 changes its labels.
 
+### - [x] T30 · Compare servers in the proxy  **[review]**
+**Needs:** T11, T19, T22. **ARCHITECTURE:** §7 The same rules in the proxy.
+**Files:** `internal/detect/{peers.go,d005_homoglyph.go,d008_tokens.go,d009_collision.go}`,
+`internal/proxy/{peers.go,inspect_flow.go,inspect_detect.go}`, tests.
+**Build:** each proxy compares its tools with the names the other servers have
+in `afw.lock`, at `tools/list` and again before a call when the file has
+changed; look-alike names are High; a shared name is only logged (`list.flag`).
+**Done when:** suite B is repeated, and the benign servers together have no
+finding that hides a tool.
+
 ---
 
 ## M4 · Measure and ship
