@@ -1,0 +1,1 @@
+{"mcpServers": {"notes": {"command": "/usr/local/bin/afw", "args": ["proxy", "--name", "notes", "--", "python3", "/home/user/notes.py"], "env": {"NOTES_KEY": "sk-test-SECRET123"}}}}

@@ -74,7 +74,11 @@ Stated in the README too, so no one relies on it for these:
 - **An agent with a shell can go around `afw`.** It can use `curl`, or fake a
   terminal and run `afw allow`. `afw` only guards MCP calls.
 - **Clients not started through `afw install`** may run servers directly; the
-  proxy only sees servers it wraps.
+  proxy only sees servers it wraps. Servers provided by client plugins, desktop
+  extensions and remote connectors do not live in these JSON config files and
+  are not wrapped by `afw install`. Config backups written under
+  `$XDG_STATE_HOME/afw/backups/` (mode `0600`) hold the same secrets as the
+  original config files.
 - **Cached tool lists across restarts.** A client that caches `tools/list`
   across a proxy restart gets `unlisted-tool` until it lists tools again in
   the new session.

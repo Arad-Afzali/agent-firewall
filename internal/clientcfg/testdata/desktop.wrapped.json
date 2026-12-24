@@ -1,0 +1,7 @@
+{
+  "globalShortcut": "Ctrl+Space",
+  "mcpServers": {
+    "files": {"command": "/usr/local/bin/afw", "args": ["proxy", "--name", "files", "--", "/home/user/bin/files", "/home/user/docs"]},
+    "events": {"type": "sse", "url": "https://events.example.org/sse"}
+  }
+}
