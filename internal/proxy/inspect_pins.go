@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"regexp"
 	"strconv"
 	"sync"
@@ -24,6 +23,7 @@ const maxCursorIDs = 1024
 // PinConfig configures a PinInspector.
 type PinConfig struct {
 	Server     string   // name used as the lock file key
+	Session    string   // audit session id; empty uses the process id
 	Command    []string // the server command, hashed into command_sha256
 	LockPath   string
 	OnUnpinned string // "pin" (default) or "hide"
@@ -69,7 +69,7 @@ func NewPinInspector(cfg PinConfig) (*PinInspector, error) {
 		cfg.Stderr = io.Discard
 	}
 	return &PinInspector{
-		cfg: cfg, cmdHash: pin.CommandHash(cfg.Command), session: strconv.Itoa(os.Getpid()),
+		cfg: cfg, cmdHash: pin.CommandHash(cfg.Command), session: defaultSession(cfg.Session),
 		hidden: map[string]string{}, visible: map[string]struct{}{}, cursors: map[string]bool{},
 	}, nil
 }
@@ -217,9 +217,19 @@ func (p *PinInspector) ServerToClient(_ context.Context, m *jsonrpc.Message, req
 	if p.cfg.Mode == Monitor || len(ev.hide) == 0 {
 		return Decision{}
 	}
+	return filterList(m, rest, raws, func(i int) bool {
+		_, h := ev.hide[i]
+		return h
+	})
+}
+
+// filterList rebuilds a tools/list response without the entries for which
+// hide(i) is true, preserving kept tools as raw bytes and every other result
+// field unchanged.
+func filterList(m *jsonrpc.Message, rest map[string]json.RawMessage, raws []json.RawMessage, hide func(int) bool) Decision {
 	kept := make([]json.RawMessage, 0, len(raws))
 	for i, r := range raws {
-		if _, h := ev.hide[i]; !h {
+		if !hide(i) {
 			kept = append(kept, r)
 		}
 	}

@@ -135,39 +135,12 @@ func CheckTool(ds []Detector, server string, t mcp.Tool) []Finding {
 	return out
 }
 
-// CheckResult runs every detector in ds against each text content item and
-// structuredContent string in r. If the result exceeds walk limits and ds
-// includes AFW-D012, an oversize finding is emitted so inspection fails closed.
-func CheckResult(ds []Detector, server, tool string, r mcp.CallToolResult) []Finding {
-	var out []Finding
-	reason, stoppedField := walkResultTracked(r, func(field, text string) {
-		for _, d := range ds {
-			out = append(out, d.CheckText(server, tool, field, text)...)
-		}
-	})
-	if reason != "" {
-		for _, d := range ds {
-			if d.ID() == idOversize {
-				out = append(out, oversizeFinding(server, tool, stoppedField, reason))
-				break
-			}
-		}
-	}
-	return out
-}
-
 // WalkTool visits every inspectable string in a tool definition with its field
 // path: title, description, schema descriptions/titles/defaults/enums/examples/const,
 // annotation strings, and unknown Extra fields. Map keys are visited in sorted
 // order so output is deterministic.
 func WalkTool(t mcp.Tool, fn func(field, text string)) {
 	walkToolTracked(t, fn)
-}
-
-// WalkResult visits every text content item and structuredContent string in a
-// CallToolResult with its field path.
-func WalkResult(r mcp.CallToolResult, fn func(field, text string)) {
-	walkResultTracked(r, fn)
 }
 
 func walkToolTracked(t mcp.Tool, fn func(field, text string)) (reason, field string) {
@@ -184,27 +157,9 @@ func walkToolTracked(t mcp.Tool, fn func(field, text string)) (reason, field str
 	return w.stoppedReason, w.stoppedField
 }
 
-func walkResultTracked(r mcp.CallToolResult, fn func(field, text string)) (reason, field string) {
-	w := &walker{fn: fn}
-	for i, c := range r.Content {
-		if w.stoppedReason != "" {
-			break
-		}
-		if c.Type == "text" {
-			w.emit(fmt.Sprintf("content[%d].text", i), c.Text)
-		}
-	}
-	if w.stoppedReason == "" && len(r.StructuredContent) > 0 {
-		var v any
-		if err := json.Unmarshal(r.StructuredContent, &v); err == nil {
-			w.walkAny("structuredContent", v, 1)
-		}
-	}
-	return w.stoppedReason, w.stoppedField
-}
-
 type walker struct {
 	fn            func(field, text string)
+	keys          bool // also emit unusual object keys; for tool outputs
 	nodes         int
 	stoppedReason string
 	stoppedField  string
@@ -239,11 +194,11 @@ func (w *walker) walkRawMap(prefix string, m map[string]json.RawMessage, depth i
 		w.stop("depth", prefix)
 		return
 	}
-	keys := sortedRawKeys(m)
-	for _, k := range keys {
+	for _, k := range sortedRawKeys(m) {
 		if w.stoppedReason != "" {
 			return
 		}
+		w.emitKey(prefix, k)
 		var v any
 		if err := json.Unmarshal(m[k], &v); err != nil {
 			continue
@@ -353,6 +308,7 @@ func (w *walker) walkAny(prefix string, v any, depth int) {
 			if w.stoppedReason != "" {
 				return
 			}
+			w.emitKey(prefix, k)
 			w.walkAny(joinPath(prefix, k), x[k], depth+1)
 		}
 	}

@@ -37,12 +37,13 @@ func (a Action) String() string {
 
 // Call holds the inputs Decide needs for one tools/call request.
 type Call struct {
-	Server string
-	Tool   mcp.Tool
-	Labels []Label
-	Args   json.RawMessage
-	Hidden bool
-	Dir    string // working folder of the server, for relative paths
+	Server   string
+	Tool     mcp.Tool
+	Labels   []Label
+	Args     json.RawMessage
+	Hidden   bool
+	Unlisted bool
+	Dir      string // working folder of the server, for relative paths
 }
 
 // Verdict is the outcome of Decide.
@@ -53,11 +54,12 @@ type Verdict struct {
 }
 
 const (
-	reasonHiddenTool = "The tool is hidden from this session."
-	reasonBadArgs    = "The tool arguments are not a valid JSON object."
-	reasonOutside    = "A path argument points outside the allowed roots."
-	reasonEgressHost = "A URL host is not in the egress allow list."
-	reasonTrifecta   = "This session has read untrusted content and private data, so sending data out is restricted."
+	reasonHiddenTool   = "The tool is hidden from this session."
+	reasonUnlistedTool = "The server has not listed this tool in this session, so it was not checked."
+	reasonBadArgs      = "The tool arguments are not a valid JSON object."
+	reasonOutside      = "A path argument points outside the allowed roots."
+	reasonEgressHost   = "A URL host is not in the egress allow list."
+	reasonTrifecta     = "This session has read untrusted content and private data, so sending data out is restricted."
 )
 
 // Decide evaluates every policy rule on a tool call in a fixed order and
@@ -79,6 +81,9 @@ func Decide(p *policy.Policy, s State, c Call) Verdict {
 
 	if c.Hidden {
 		addDeny("hidden-tool", reasonHiddenTool)
+	}
+	if c.Unlisted {
+		addDeny("unlisted-tool", reasonUnlistedTool)
 	}
 
 	egress := slices.Contains(c.Labels, SinkEgress)
