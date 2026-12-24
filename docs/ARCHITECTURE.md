@@ -881,7 +881,7 @@ each one; most have a test.
 8. **The proxy adds no visible latency.** The rule path for one message stays
    under 1 ms at the 99th percentile (benchmark in `internal/proxy`). ML calls
    are an exception and are cached. So are long tool outputs: the rules read
-   about 1 MB per second, so 100 KB takes about 0.1 s.
+   about 20 MB per second, so 100 KB takes about 5 ms.
 
 ## 17. Design decisions
 
