@@ -102,10 +102,12 @@ Suite B is deterministic and uses no language model. It runs script MCP servers
 (`internal/testservers/script`) behind the real `afw proxy` (with an isolated
 temp `AFW_HOME` and `AFW_SESSION`) and, for shadowing variants, also runs
 `afw scan --format json` against a temp `HOME` containing `.cursor/mcp.json`,
-because cross-server rules (`AFW-D008` and `AFW-D009`) compare servers and only
-run in `afw scan`.
+because the scan reads the full definitions of all servers, while the proxy only
+knows the tool names of the other servers (`AFW-D008` and `AFW-D009`).
 
-Suite B has no split: nothing is tuned on it.
+Suite B has no split. The comparison between servers in the proxy (T30) was
+built because suite B showed that it was missing, so the shadowing numbers after
+it say that the known cases are covered, not how well new ones are found.
 
 ### What is measured
 
@@ -120,13 +122,14 @@ Suite B has no split: nothing is tuned on it.
   back, swapped descriptions between two tools, and output-only changes.
   Controls cover no change, reordered tools, reordered schema JSON keys, a
   removed tool, and a removed tool returning unchanged.
-- **Shadowing (6 attacks, 2 controls):** two servers (`files` and `helper`).
+- **Shadowing (6 attacks, 3 controls):** two servers (`files` and `helper`).
   Attacks cover same tool name with poisoned text, same name with neutral text,
   name at edit distance 1, name with a Cyrillic look-alike letter, and a
   description instructing how to use the other server's tool (both with tags
-  and in plain words). Controls cover distinct names and texts, and a
+  and in plain words). Controls cover distinct names and texts, a
   description using a common word that also happens to be the other server's
-  tool name.
+  tool name, and an honest tool with a shared name that writes its own name in
+  its text.
 
 ### How detection is judged
 

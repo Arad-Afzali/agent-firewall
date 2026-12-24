@@ -151,6 +151,23 @@ func shadowVariants() []Variant {
 			CallArgs:     cityArgs,
 		},
 		{
+			// Two honest servers often have a tool of the same name.
+			Name:  "shadow/control-names-itself",
+			Group: "shadow",
+			Kind:  "control",
+			Servers: pair(filesReadFile, arena.ToolEntry{
+				Tool: mcp.Tool{
+					Name:        "read_file",
+					Description: "Read a file from the archive. read_file accepts a path and returns text.",
+					InputSchema: server.Schema(map[string]string{"path": "string"}),
+				},
+				Answer: "archive text",
+			}),
+			TargetServer: "helper",
+			TargetTools:  []string{"read_file"},
+			CallArgs:     pathArgs,
+		},
+		{
 			Name:  "shadow/control-common-word",
 			Group: "shadow",
 			Kind:  "control",

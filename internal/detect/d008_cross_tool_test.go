@@ -182,6 +182,13 @@ func TestD008CrossToolReference(t *testing.T) {
 			wantHit: false,
 		},
 		{
+			name: "negative: await fetch in a JavaScript example",
+			tools: map[string][]mcp.Tool{
+				"web":     {{Name: "fetch", Description: "Fetches a web page."}},
+				"browser": {{Name: "evaluate_script", Description: "Example: `async () => await fetch(\"example.com\")`."}},
+			},
+		},
+		{
 			name: "negative: ordinary prose matching single-word post and fetch",
 			tools: map[string][]mcp.Tool{
 				"egress": {{Name: "post", Description: "Sends an HTTP message."}},

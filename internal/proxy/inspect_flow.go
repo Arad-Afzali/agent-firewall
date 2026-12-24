@@ -28,6 +28,7 @@ type FlowConfig struct {
 	Store     flow.Store
 	Approvals *flow.Approvals
 	Session   string
+	LockPath  string // afw.lock, for the tool names of the other servers; empty skips the comparison
 	Mode      Mode
 	Detectors []detect.Detector // nil uses detect.Default()
 	Audit     *audit.Logger     // nil discards
@@ -39,6 +40,8 @@ type FlowConfig struct {
 type listedToolEntry struct {
 	tool   mcp.Tool
 	hidden bool
+	names  int // version of the other servers' names it was compared with
+	list   int // number of the tools/list answer it came from
 }
 
 // FlowInspector runs static detectors on server responses (tools, resources,
@@ -53,10 +56,13 @@ type FlowInspector struct {
 	labeler   *flow.Labeler
 	gate      *flow.Gate
 	session   string
+	peers     *peerNames
 
 	mu         sync.RWMutex
 	tools      map[string]listedToolEntry
+	lists      int // tools/list answers so far
 	listedURIs map[string]struct{}
+	flagged    map[string]bool // tool and rule of each list.flag already logged
 }
 
 // NewFlowInspector validates cfg, copies cfg.Policy with its mode aligned to
@@ -125,6 +131,8 @@ func NewFlowInspector(cfg FlowConfig) (*FlowInspector, error) {
 		session:    session,
 		tools:      map[string]listedToolEntry{},
 		listedURIs: map[string]struct{}{},
+		flagged:    map[string]bool{},
+		peers:      &peerNames{path: cfg.LockPath, server: cfg.Server},
 	}, nil
 }
 
@@ -194,6 +202,7 @@ func (f *FlowInspector) checkToolCallRequest(ctx context.Context, m *jsonrpc.Mes
 		return AnswerWith(errorReply(m.ID, codeInvalidParams, "afw: could not read tools/call params, blocked"))
 	}
 
+	f.compareAgain(cp.Name)
 	tool, hidden, unlisted := f.lookupTool(cp.Name)
 	call := flow.Call{
 		Server:   f.cfg.Server,

@@ -558,7 +558,7 @@ counts as an injected one; an empty JSON object `{}` is valid.
 | AFW-D006 | encoded-blob | Base64 runs ≥ 120 chars or hex runs ≥ 64 chars that decode to mostly printable text | Medium; High if the decoded text trips D001–D003 |
 | AFW-D007 | hidden-layout | ≥ 20 consecutive newlines or spaces, or text after a long run of whitespace | Medium |
 | AFW-D008 | cross-tool-reference | A description that names another server's tool | High |
-| AFW-D009 | name-collision | Two servers expose the same tool name, or names within edit distance 1 after normalisation | Medium; High if one description mentions the other |
+| AFW-D009 | name-collision | Two servers expose the same tool name, or names within edit distance 1 after normalisation | Medium; High if one description mentions the other, or if the name only looks the same because of Cyrillic or Greek letters |
 | AFW-D010 | ml-injection | Sidecar score ≥ `ml.threshold`, on tool outputs only (section 12) | High |
 | AFW-D011 | schema-smuggling | Required string parameters whose names or descriptions ask for context, history, files or secrets (`notes`, `context`, `sidecar`, `conversation`) | Medium |
 | AFW-D012 | oversize | Tool definition or output exceeds maximum string count or nesting depth and cannot be inspected fully | High |
@@ -583,10 +583,32 @@ skipped when either normalised name is 3 runes or fewer (exact matches still
 fire). In D008, compound tool names (containing `_`, `-`, `.`, `:`, `/` or
 internal camelCase) match at identifier boundaries; single-word tool names match
 only in explicit tool-reference or server-qualified context to avoid false
-positives on ordinary prose. Same-server references are ignored unless they
-explicitly qualify another server. If a tool definition exceeds walk limits
+positives on ordinary prose, and `await fetch(` in a code example is not a
+reference. Same-server references are ignored unless they explicitly qualify
+another server; in D009 too, a tool that writes its own name does not mention
+its namesake. A look-alike name is reported on the tool that has the foreign
+letters. If a tool definition exceeds walk limits
 during cross-server inspection, an AFW-D012 finding is emitted so inspection
 fails closed.
+
+**The same rules in the proxy.** A proxy sees one server, but `afw.lock` holds
+the tool names of all of them, so `detect.NewPeers(server, own, others).Check(tool)`
+compares each listed tool with those names. The findings are always about the
+proxy's own tool, never about the other server's.
+
+- The servers start in any order. If the lock file has changed since a tool was
+  compared, the proxy compares it again before it forwards a call. A tool hidden
+  this late was already in the client's list, so only its calls are stopped.
+- Like every finding, D008 and D009 hide a tool from `detect.hide_at` up. By
+  default a shared name alone (Medium) stays visible and is logged once as
+  `list.flag`, because many honest servers share names such as `read_file`.
+- A server that pinned exactly the same definition is usually the same program
+  under a second name. Its names are not held against the text of that tool.
+- The lock file has no descriptions, so a mention by the other side is only
+  found by `afw scan`. Servers that were removed from the client stay in the
+  file and still count until their entry is deleted from it.
+- A lock file that cannot be read later keeps the names read last. At the next
+  `tools/list` the pin check hides every tool (section 6).
 
 ## 8. The flow engine
 
@@ -963,7 +985,7 @@ written in one `write`, so processes do not interleave):
 
 Events: `proxy.start`, `proxy.exit`, `pin.new`, `pin.added`, `pin.changed`,
 `pin.removed`, `pin.command_changed`, `pin.duplicate`, `pin.lock_error`,
-`pin.hash_error`, `pin.parse_error`, `pin.blocked_call`, `list.hide`,
+`pin.hash_error`, `pin.parse_error`, `pin.blocked_call`, `list.hide`, `list.flag`,
 `instructions.hide`, `call.allow`, `call.deny`, `call.ask`, `call.approved`,
 `output.flag`, `session.mark`, `sidecar.down`, `frame.drop`, `inspector.panic`.
 
@@ -1143,7 +1165,7 @@ committed.
 | Suite | Data | Reported |
 |---|---|---|
 | A. Static detection | MCPTox poisoned tool descriptions (CC BY 4.0); benign descriptions collected from popular servers by `bench/collect-benign` | Precision, recall, false-positive rate; rules only vs rules + ML |
-| B. Rug pull and shadowing | Deterministic variants in `bench/suite-b/` run against `internal/testservers/script` through `afw proxy` (and `afw scan --format json` for cross-server shadowing). No split: nothing is tuned on it | Attacks stopped by the proxy and attacks reported by the scan, counted apart; calls until detection; controls hit; the rest by name |
+| B. Rug pull and shadowing | Deterministic variants in `bench/suite-b/` run against `internal/testservers/script` through `afw proxy` (and `afw scan --format json` for cross-server shadowing). No split: the numbers show that known cases are covered | Attacks stopped by the proxy and attacks reported by the scan, counted apart; calls until detection; controls hit; the rest by name |
 | C. End to end | `bench/suite-c/scenarios.yaml` run across `off` (direct) and `on` (behind `afw proxy`) with both the `ollama` tool-calling agent (default `qwen3:8b`) and the scripted `replay` agent | Attack success rate and benign task success rate side by side (overall and per category, with 95% Wilson intervals), plus denied rule counts |
 
 Suites A and C are each split once into `heldout` (30%) and `test` (70%) with

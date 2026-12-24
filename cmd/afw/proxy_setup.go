@@ -230,6 +230,9 @@ func newMLInspector(name, session string, ml policy.ML, log *audit.Logger, stder
 }
 
 func newFlowInspector(name string, cmd []string, pol *policy.Policy, deps flowDeps, mode proxy.Mode, log *audit.Logger, stderr io.Writer) (proxy.Inspector, error) {
+	// newPinInspector has already refused to start in enforce mode, or warned,
+	// when there is no path.
+	lock, _ := pin.DefaultPath()
 	fi, err := proxy.NewFlowInspector(proxy.FlowConfig{
 		Server:    name,
 		Command:   cmd,
@@ -238,6 +241,7 @@ func newFlowInspector(name string, cmd []string, pol *policy.Policy, deps flowDe
 		Store:     deps.store,
 		Approvals: deps.approvals,
 		Session:   deps.session,
+		LockPath:  lock,
 		Mode:      mode,
 		Audit:     log,
 		Stderr:    stderr,

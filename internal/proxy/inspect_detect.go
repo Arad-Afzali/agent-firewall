@@ -40,8 +40,10 @@ func (f *FlowInspector) checkList(m *jsonrpc.Message) Decision {
 
 	hideIdx := make(map[int]bool)
 	batch := make(map[string]listedToolEntry, len(tools))
+	others, version := f.peers.load()
+	compare := f.comparer(others, tools)
 	for i, t := range tools {
-		hits := f.hidingFindings(t)
+		hits := f.hidingFindings(t, compare(t))
 		hidden := len(hits) > 0
 		if hidden {
 			hideIdx[i] = true
@@ -52,7 +54,7 @@ func (f *FlowInspector) checkList(m *jsonrpc.Message) Decision {
 		if prev, exists := batch[t.Name]; exists && prev.hidden {
 			continue
 		}
-		batch[t.Name] = listedToolEntry{tool: t, hidden: hidden}
+		batch[t.Name] = listedToolEntry{tool: t, hidden: hidden, names: version}
 	}
 	for i, t := range tools {
 		if batch[t.Name].hidden {
@@ -62,7 +64,9 @@ func (f *FlowInspector) checkList(m *jsonrpc.Message) Decision {
 
 	// Lists may be paged, so add and overwrite by name without clearing.
 	f.mu.Lock()
+	f.lists++
 	for name, entry := range batch {
+		entry.list = f.lists
 		f.tools[name] = entry
 	}
 	f.mu.Unlock()
@@ -73,10 +77,11 @@ func (f *FlowInspector) checkList(m *jsonrpc.Message) Decision {
 	return filterList(m, rest, "tools", raws, func(i int) bool { return hideIdx[i] })
 }
 
-// hidingFindings runs static detectors on t and returns one finding per rule
-// that reaches or exceeds f.hideAt.
-func (f *FlowInspector) hidingFindings(t mcp.Tool) []detect.Finding {
-	return f.dedupHidingFindings(detect.CheckTool(f.detectors, f.cfg.Server, t))
+// hidingFindings runs static detectors on t, adds the findings from the
+// comparison with other servers, and returns one finding per rule that reaches
+// or exceeds f.hideAt.
+func (f *FlowInspector) hidingFindings(t mcp.Tool, cross []detect.Finding) []detect.Finding {
+	return f.dedupHidingFindings(append(detect.CheckTool(f.detectors, f.cfg.Server, t), cross...))
 }
 
 // dedupHidingFindings returns at most one finding per rule for findings at or

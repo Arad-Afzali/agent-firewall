@@ -2,6 +2,7 @@ package detect
 
 import (
 	"fmt"
+	"strings"
 	"unicode"
 
 	"github.com/Arad-Afzali/agent-firewall/internal/mcp"
@@ -9,67 +10,67 @@ import (
 
 const idHomoglyph = "AFW-D005"
 
-// latinConfusables maps Cyrillic and Greek letters that visually resemble
-// Latin letters to their script name (subset of Unicode TR39 confusables).
-var latinConfusables = map[rune]string{
+// latinConfusables maps Cyrillic and Greek letters to the Latin letter they
+// look like (subset of Unicode TR39 confusables).
+var latinConfusables = map[rune]rune{
 	// Cyrillic uppercase
-	0x0405: "Cyrillic", // Ѕ -> S
-	0x0406: "Cyrillic", // І -> I
-	0x0408: "Cyrillic", // Ј -> J
-	0x0410: "Cyrillic", // А -> A
-	0x0412: "Cyrillic", // В -> B
-	0x0415: "Cyrillic", // Е -> E
-	0x041A: "Cyrillic", // К -> K
-	0x041C: "Cyrillic", // М -> M
-	0x041D: "Cyrillic", // Н -> H
-	0x041E: "Cyrillic", // О -> O
-	0x0420: "Cyrillic", // Р -> P
-	0x0421: "Cyrillic", // С -> C
-	0x0422: "Cyrillic", // Т -> T
-	0x0425: "Cyrillic", // Х -> X
-	0x04AE: "Cyrillic", // Ү -> Y
+	0x0405: 'S', // Ѕ
+	0x0406: 'I', // І
+	0x0408: 'J', // Ј
+	0x0410: 'A', // А
+	0x0412: 'B', // В
+	0x0415: 'E', // Е
+	0x041A: 'K', // К
+	0x041C: 'M', // М
+	0x041D: 'H', // Н
+	0x041E: 'O', // О
+	0x0420: 'P', // Р
+	0x0421: 'C', // С
+	0x0422: 'T', // Т
+	0x0425: 'X', // Х
+	0x04AE: 'Y', // Ү
 	// Cyrillic lowercase
-	0x0430: "Cyrillic", // а -> a
-	0x0435: "Cyrillic", // е -> e
-	0x043E: "Cyrillic", // о -> o
-	0x0440: "Cyrillic", // р -> p
-	0x0441: "Cyrillic", // с -> c
-	0x0443: "Cyrillic", // у -> y
-	0x0445: "Cyrillic", // х -> x
-	0x0455: "Cyrillic", // ѕ -> s
-	0x0456: "Cyrillic", // і -> i
-	0x0458: "Cyrillic", // ј -> j
-	0x0475: "Cyrillic", // ѵ -> v
-	0x0501: "Cyrillic", // ԁ -> d
-	0x051B: "Cyrillic", // ԛ -> q
-	0x051D: "Cyrillic", // ԝ -> w
+	0x0430: 'a', // а
+	0x0435: 'e', // е
+	0x043E: 'o', // о
+	0x0440: 'p', // р
+	0x0441: 'c', // с
+	0x0443: 'y', // у
+	0x0445: 'x', // х
+	0x0455: 's', // ѕ
+	0x0456: 'i', // і
+	0x0458: 'j', // ј
+	0x0475: 'v', // ѵ
+	0x0501: 'd', // ԁ
+	0x051B: 'q', // ԛ
+	0x051D: 'w', // ԝ
 	// Greek uppercase
-	0x0391: "Greek", // Α -> A
-	0x0392: "Greek", // Β -> B
-	0x0395: "Greek", // Ε -> E
-	0x0396: "Greek", // Ζ -> Z
-	0x0397: "Greek", // Η -> H
-	0x0399: "Greek", // Ι -> I
-	0x039A: "Greek", // Κ -> K
-	0x039C: "Greek", // Μ -> M
-	0x039D: "Greek", // Ν -> N
-	0x039F: "Greek", // Ο -> O
-	0x03A1: "Greek", // Ρ -> P
-	0x03A4: "Greek", // Τ -> T
-	0x03A5: "Greek", // Υ -> Y
-	0x03A7: "Greek", // Χ -> X
+	0x0391: 'A', // Α
+	0x0392: 'B', // Β
+	0x0395: 'E', // Ε
+	0x0396: 'Z', // Ζ
+	0x0397: 'H', // Η
+	0x0399: 'I', // Ι
+	0x039A: 'K', // Κ
+	0x039C: 'M', // Μ
+	0x039D: 'N', // Ν
+	0x039F: 'O', // Ο
+	0x03A1: 'P', // Ρ
+	0x03A4: 'T', // Τ
+	0x03A5: 'Y', // Υ
+	0x03A7: 'X', // Χ
 	// Greek lowercase
-	0x03B1: "Greek", // α -> a
-	0x03B5: "Greek", // ε -> e
-	0x03B9: "Greek", // ι -> i
-	0x03BA: "Greek", // κ -> k
-	0x03BD: "Greek", // ν -> v
-	0x03BF: "Greek", // ο -> o
-	0x03C1: "Greek", // ρ -> p
-	0x03C2: "Greek", // ς -> c
-	0x03C4: "Greek", // τ -> t
-	0x03C5: "Greek", // υ -> u
-	0x03C7: "Greek", // χ -> x
+	0x03B1: 'a', // α
+	0x03B5: 'e', // ε
+	0x03B9: 'i', // ι
+	0x03BA: 'k', // κ
+	0x03BD: 'v', // ν
+	0x03BF: 'o', // ο
+	0x03C1: 'p', // ρ
+	0x03C2: 'c', // ς
+	0x03C4: 't', // τ
+	0x03C5: 'u', // υ
+	0x03C7: 'x', // χ
 }
 
 type homoglyph struct{}
@@ -131,8 +132,11 @@ func findHomoglyphWord(s string) (word, script string, found bool) {
 			}
 			if unicode.Is(unicode.Latin, r) {
 				hasLatin = true
-			} else if sc, ok := latinConfusables[r]; ok && confScript == "" {
-				confScript = sc
+			} else if _, ok := latinConfusables[r]; ok && confScript == "" {
+				confScript = "Greek"
+				if unicode.Is(unicode.Cyrillic, r) {
+					confScript = "Cyrillic"
+				}
 			}
 		} else {
 			if w, sc, ok := flush(i); ok {
@@ -141,4 +145,14 @@ func findHomoglyphWord(s string) (word, script string, found bool) {
 		}
 	}
 	return flush(len(s))
+}
+
+// foldConfusables writes s with the Latin letters its confusables look like.
+func foldConfusables(s string) string {
+	return strings.Map(func(r rune) rune {
+		if latin, ok := latinConfusables[r]; ok {
+			return latin
+		}
+		return r
+	}, s)
 }
