@@ -311,6 +311,12 @@ tests), and other messages keep flowing while the call waits. Without the
 capability, the call is denied with the `afw allow` hint. Note in the pull
 request which real clients support elicitation today.
 
+### - [x] T28 · Support MCP 2026-07-28  **[review]**
+**Needs:** T20, T27. **ARCHITECTURE:** §5, §9, §11, §16.
+**Files:** `internal/proxy/{ask_result.go,ask.go,proxy.go,handle.go,deny.go,pending.go,inspect_flow.go,inspect_resources.go,inspect_handshake.go,inspect_modern.go,inspect_pins.go}`, `internal/detect/resources.go`, `internal/testservers/{server/server.go,resources/main.go}`, tests.
+**Build:** result-based approval (`resultType: "input_required"` with `inputRequests.afw` and single-use `afw-ask-` `requestState`, 10-minute TTL, cap 32, per-request `_meta` protocolVersion and clientCapabilities); `resultType: "complete"` on `callErrorResult`; strip top-level `_meta`, `inputResponses` and `requestState` from non-tool `Args`; `server/discover` scanned and stripped like `initialize`; `subscriptions/listen` param validation, flow gate, non-expiring pending entry and cancel cleanup; `notifications/tasks` scanning and drop on withhold; `WithDiscover` option on the test server library and `resources` test server.
+**Done when:** unit tests under `-race` (including `-count=5` on `internal/proxy`) cover every result-ask path, capability shape, expiry, cap, mismatch, batch, monitor mode, stripped `_meta`, `server/discover`, `subscriptions/listen` and `notifications/tasks`, and an end-to-end test through `runProxy` with a `2026-07-28` client (no `initialize`) shows accept writes one egress record line and decline writes none.
+
 ### - [ ] T21 · `afw install` and `uninstall`
 **Needs:** T07. **ARCHITECTURE:** §14.
 **Files:** `internal/clientcfg/rewrite.go`, `cmd/afw/{install.go,uninstall.go}`,

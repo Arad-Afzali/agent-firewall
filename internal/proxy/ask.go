@@ -40,7 +40,11 @@ func canElicitForm(params json.RawMessage) bool {
 	if !ok {
 		return false
 	}
-	caps, ok := decodeJSONObject(pObj["capabilities"])
+	return capsCanElicitForm(pObj["capabilities"])
+}
+
+func capsCanElicitForm(raw json.RawMessage) bool {
+	caps, ok := decodeJSONObject(raw)
 	if !ok {
 		return false
 	}
@@ -97,20 +101,29 @@ func (p *proxy) tryHold(ctx context.Context, d *dir, m *jsonrpc.Message, raw []b
 	return true
 }
 
+// extractRequestID reads params.requestId from a notifications/cancelled payload.
+func extractRequestID(params json.RawMessage) (jsonrpc.ID, bool) {
+	obj, ok := decodeJSONObject(params)
+	if !ok {
+		return jsonrpc.ID{}, false
+	}
+	rawID, ok := obj["requestId"]
+	if !ok {
+		return jsonrpc.ID{}, false
+	}
+	var id jsonrpc.ID
+	if json.Unmarshal(rawID, &id) != nil {
+		return jsonrpc.ID{}, false
+	}
+	return id, true
+}
+
 // cancelHeld removes a held call matching notifications/cancelled's requestId
 // and stops waiting on it. It reports true when the notification targeted a
 // held call and must be dropped instead of forwarded.
 func (p *proxy) cancelHeld(params json.RawMessage) bool {
-	obj, ok := decodeJSONObject(params)
+	id, ok := extractRequestID(params)
 	if !ok {
-		return false
-	}
-	rawID, ok := obj["requestId"]
-	if !ok {
-		return false
-	}
-	var id jsonrpc.ID
-	if json.Unmarshal(rawID, &id) != nil {
 		return false
 	}
 	key := idKey(id)
@@ -147,6 +160,11 @@ func (p *proxy) withdrawAll(closing bool) {
 	for _, h := range calls {
 		h.cancel()
 	}
+
+	expired, active := p.resultAsks.drainAll(closing)
+	d := p.clientDir()
+	p.resolveDropped(d, expired, NoAnswer)
+	p.resolveDropped(d, active, Withdrawn)
 }
 
 func (p *proxy) isClosing() bool {
@@ -317,7 +335,13 @@ func parseElicitationAnswer(m *jsonrpc.Message) AskAnswer {
 	if m == nil || m.Error != nil {
 		return Failed
 	}
-	obj, ok := decodeJSONObject(m.Result)
+	return parseElicitationResult(m.Result)
+}
+
+// parseElicitationResult strictly extracts an elicitation action from a JSON
+// object holding {"action": "accept"|"decline"|"cancel"}.
+func parseElicitationResult(raw json.RawMessage) AskAnswer {
+	obj, ok := decodeJSONObject(raw)
 	if !ok {
 		return Failed
 	}

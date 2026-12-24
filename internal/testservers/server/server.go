@@ -29,11 +29,12 @@ type MethodHandler func(params json.RawMessage) (any, error)
 
 // Server holds the registered tools and answers requests.
 type Server struct {
-	name, version string
-	pageSize      int
-	afterList     func(s *Server, n int)
-	instructions  string
-	capabilities  json.RawMessage
+	name, version     string
+	pageSize          int
+	afterList         func(s *Server, n int)
+	instructions      string
+	capabilities      json.RawMessage
+	supportedVersions []string
 
 	mu       sync.Mutex
 	order    []string
@@ -62,6 +63,14 @@ func WithInstructions(text string) Option { return func(s *Server) { s.instructi
 
 // WithCapabilities overrides the capabilities object returned in initialize.
 func WithCapabilities(raw json.RawMessage) Option { return func(s *Server) { s.capabilities = raw } }
+
+// WithDiscover enables server/discover reporting the given supported protocol
+// versions, capabilities, optional instructions, and resultType "complete".
+func WithDiscover(versions ...string) Option {
+	return func(s *Server) {
+		s.supportedVersions = append([]string(nil), versions...)
+	}
+}
 
 // New returns a server that reports the given name and version.
 func New(name, version string, opts ...Option) *Server {
@@ -182,6 +191,22 @@ func (s *Server) handle(m *jsonrpc.Message) error {
 			ServerInfo:      mcp.ServerInfo{Name: s.name, Version: s.version},
 			Instructions:    s.instructions,
 		})
+	case "server/discover":
+		if len(s.supportedVersions) > 0 {
+			caps := s.capabilities
+			if len(caps) == 0 {
+				caps = json.RawMessage(`{"tools":{"listChanged":true}}`)
+			}
+			res := map[string]any{
+				"resultType":        "complete",
+				"supportedVersions": s.supportedVersions,
+				"capabilities":      caps,
+			}
+			if s.instructions != "" {
+				res["instructions"] = s.instructions
+			}
+			return s.reply(m.ID, res)
+		}
 	case "ping":
 		return s.reply(m.ID, struct{}{})
 	case "tools/list":

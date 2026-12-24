@@ -185,7 +185,18 @@ func embeddedResourceURI(c mcp.Content) string {
 // "instructions" field separate from findings on all other fields so the proxy
 // can strip instructions when needed while still tainting on other strings.
 func CheckInitializeResult(ds []Detector, server string, raw json.RawMessage) (instFindings, otherFindings []Finding, hasInstructions bool, err error) {
-	fields, err := decodeRawObject(raw, "initialize result")
+	return CheckInstructionsResult(ds, server, "initialize", raw)
+}
+
+// CheckInstructionsResult scans a result that may carry server "instructions"
+// (such as initialize or server/discover), keeping findings on "instructions"
+// separate from findings on all other fields and tagging every finding with
+// method.
+func CheckInstructionsResult(ds []Detector, server, method string, raw json.RawMessage) (instFindings, otherFindings []Finding, hasInstructions bool, err error) {
+	if method == "" {
+		method = "initialize"
+	}
+	fields, err := decodeRawObject(raw, method+" result")
 	if err != nil {
 		return nil, nil, false, err
 	}
@@ -194,13 +205,13 @@ func CheckInitializeResult(ds []Detector, server string, raw json.RawMessage) (i
 		delete(fields, "instructions")
 		var v any
 		if json.Unmarshal(instRaw, &v) == nil {
-			instFindings = checkOutput(ds, server, "initialize", func(w *walker) {
+			instFindings = checkOutput(ds, server, method, func(w *walker) {
 				w.walkAny("instructions", v, 1)
 			})
 		}
 	}
 	if len(fields) > 0 {
-		otherFindings = checkOutput(ds, server, "initialize", func(w *walker) {
+		otherFindings = checkOutput(ds, server, method, func(w *walker) {
 			w.walkRawMap("", fields, 1)
 		})
 	}
