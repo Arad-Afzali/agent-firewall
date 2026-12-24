@@ -18,7 +18,8 @@ var nameWords = map[Label]map[string]bool{
 		"email emails mail inbox message messages issue issues ticket tickets comment comments " +
 		"thread threads channel channels review reviews post posts feed feeds news"),
 	DataPrivate: words("read query select sql export file files email emails mail inbox message messages " +
-		"calendar contact contacts password passwords secret secrets credential credentials token tokens " +
+		"calendar event events appointment appointments meeting meetings schedule schedules agenda availability " +
+		"contact contacts password passwords secret secrets credential credentials token tokens " +
 		"note notes document documents database history clipboard env"),
 }
 
