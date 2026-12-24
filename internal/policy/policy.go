@@ -111,10 +111,14 @@ type Flow struct {
 	UnknownIsEgress bool
 }
 
-// Server holds per-server overrides for filesystem roots and tool labels.
-// A nil Roots slice disables the root check; a present tool key in Labels with
-// an empty slice means the tool explicitly has no labels.
+// Server holds per-server overrides for filesystem roots, tool labels, and
+// resource/prompt labels. A nil Roots slice disables the root check; a present
+// tool key in Labels with an empty slice means the tool explicitly has no
+// labels. A nil Resources or Prompts slice means the key was absent and
+// defaults apply; an empty non-nil slice means explicitly no labels.
 type Server struct {
-	Roots  []string
-	Labels map[string][]string
+	Roots     []string
+	Labels    map[string][]string
+	Resources []string
+	Prompts   []string
 }

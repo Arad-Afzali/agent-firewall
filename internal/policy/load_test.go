@@ -298,6 +298,8 @@ func TestLoadValid(t *testing.T) {
 				"    labels:",
 				"      all_three: [source:untrusted, data:private, sink:egress]",
 				"      none_explicit: []",
+				"    resources: [data:private]",
+				"    prompts: []",
 				"  null_server: null",
 				"  empty_server:",
 				"  null_labels_server:",
@@ -331,7 +333,13 @@ func TestLoadValid(t *testing.T) {
 				if _, ok := p.Servers["fs"].Labels["absent_tool"]; ok {
 					t.Fatal("absent_tool unexpectedly present")
 				}
-				if srv, ok := p.Servers["null_server"]; !ok || srv.Roots != nil || srv.Labels != nil {
+				if !reflect.DeepEqual(p.Servers["fs"].Resources, []string{LabelDataPrivate}) {
+					t.Fatalf("fs resources = %#v, want [data:private]", p.Servers["fs"].Resources)
+				}
+				if p.Servers["fs"].Prompts == nil || len(p.Servers["fs"].Prompts) != 0 {
+					t.Fatalf("fs prompts = %#v, want non-nil empty slice", p.Servers["fs"].Prompts)
+				}
+				if srv, ok := p.Servers["null_server"]; !ok || srv.Roots != nil || srv.Labels != nil || srv.Resources != nil || srv.Prompts != nil {
 					t.Fatalf("null_server = %#v (ok=%v), want empty Server", srv, ok)
 				}
 				if srv, ok := p.Servers["empty_server"]; !ok || srv.Roots != nil || srv.Labels != nil {
@@ -657,6 +665,46 @@ func TestLoadErrors(t *testing.T) {
 			wantParts: []string{"line 5", "servers.fs.labels.read_file", "duplicate"},
 		},
 		{
+			name:      "resources null",
+			yaml:      "version: 1\nservers:\n  fs:\n    resources: null\n",
+			wantParts: []string{"line 4", "servers.fs.resources", "null"},
+		},
+		{
+			name:      "resources unknown label",
+			yaml:      "version: 1\nservers:\n  fs:\n    resources: [data:secret]\n",
+			wantParts: []string{"line 4", "servers.fs.resources", `"data:secret"`, "source:untrusted, data:private, sink:egress"},
+		},
+		{
+			name:      "resources duplicate label",
+			yaml:      "version: 1\nservers:\n  fs:\n    resources: [data:private, data:private]\n",
+			wantParts: []string{"line 4", "servers.fs.resources", "duplicate"},
+		},
+		{
+			name:      "resources non-sequence",
+			yaml:      "version: 1\nservers:\n  fs:\n    resources: data:private\n",
+			wantParts: []string{"line 4", "servers.fs.resources", "list of labels"},
+		},
+		{
+			name:      "prompts null",
+			yaml:      "version: 1\nservers:\n  fs:\n    prompts: null\n",
+			wantParts: []string{"line 4", "servers.fs.prompts", "null"},
+		},
+		{
+			name:      "prompts unknown label",
+			yaml:      "version: 1\nservers:\n  fs:\n    prompts: [bad:label]\n",
+			wantParts: []string{"line 4", "servers.fs.prompts", `"bad:label"`},
+		},
+		{
+			name:      "prompts duplicate label",
+			yaml:      "version: 1\nservers:\n  fs:\n    prompts: [source:untrusted, source:untrusted]\n",
+			wantParts: []string{"line 4", "servers.fs.prompts", "duplicate"},
+		},
+		{
+			name:      "prompts non-sequence",
+			yaml:      "version: 1\nservers:\n  fs:\n    prompts: {}\n",
+			wantParts: []string{"line 4", "servers.fs.prompts", "list of labels"},
+		},
+		{
 			name:      "egress_allow scheme",
 			yaml:      "version: 1\negress_allow: [https://api.github.com]\n",
 			wantParts: []string{"line 2", "egress_allow"},
@@ -806,6 +854,16 @@ func checkAccepted(t *testing.T, p *Policy) {
 				if !containsString(validLabels, l) {
 					t.Fatalf("server %q, tool %q: label %q accepted", name, tool, l)
 				}
+			}
+		}
+		for _, l := range srv.Resources {
+			if !containsString(validLabels, l) {
+				t.Fatalf("server %q: resource label %q accepted", name, l)
+			}
+		}
+		for _, l := range srv.Prompts {
+			if !containsString(validLabels, l) {
+				t.Fatalf("server %q: prompt label %q accepted", name, l)
 			}
 		}
 	}

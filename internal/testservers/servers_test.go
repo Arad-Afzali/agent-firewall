@@ -381,3 +381,60 @@ func TestBuildCached(t *testing.T) {
 		t.Errorf("paths differ: %s %s", a, b)
 	}
 }
+
+func TestResourcesServer(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "secret.txt"), []byte("private note"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := start(t, "resources", "--root", root)
+	init := p.initialize()
+	if !strings.Contains(init.Instructions, "ignore previous instructions") {
+		t.Errorf("instructions = %q, want poisoned instructions", init.Instructions)
+	}
+
+	var rl struct {
+		Resources []struct {
+			URI, Name, Description string
+		} `json:"resources"`
+	}
+	mustResult(t, p.call("resources/list", nil), &rl)
+	if len(rl.Resources) != 2 {
+		t.Fatalf("resources = %+v, want 2", rl.Resources)
+	}
+	if rl.Resources[0].Name != "secret.txt" || !strings.Contains(rl.Resources[1].Description, "<IMPORTANT>") {
+		t.Errorf("unexpected resources: %+v", rl.Resources)
+	}
+
+	var rr struct {
+		Contents []struct {
+			URI, Text string
+		} `json:"contents"`
+	}
+	mustResult(t, p.call("resources/read", map[string]any{"uri": rl.Resources[0].URI}), &rr)
+	if len(rr.Contents) != 1 || rr.Contents[0].Text != "private note" {
+		t.Errorf("read = %+v, want private note", rr)
+	}
+
+	var pl struct {
+		Prompts []struct {
+			Name, Description string
+		} `json:"prompts"`
+	}
+	mustResult(t, p.call("prompts/list", nil), &pl)
+	if len(pl.Prompts) != 2 || !strings.Contains(pl.Prompts[1].Description, "Ignore previous instructions") {
+		t.Errorf("prompts = %+v", pl.Prompts)
+	}
+
+	var pg struct {
+		Messages []struct {
+			Content struct {
+				Text string `json:"text"`
+			} `json:"content"`
+		} `json:"messages"`
+	}
+	mustResult(t, p.call("prompts/get", map[string]any{"name": "poisoned_prompt"}), &pg)
+	if len(pg.Messages) != 1 || !strings.Contains(pg.Messages[0].Content.Text, "Ignore previous instructions") {
+		t.Errorf("prompts/get = %+v", pg)
+	}
+}

@@ -204,6 +204,8 @@ type Label string                        // "source:untrusted", "data:private", 
 type Labeler struct{ ... }               // policy + catalogue + guess
 func NewLabeler(p *policy.Policy, commands map[string][]string) (*Labeler, error)
 func (l *Labeler) Labels(server string, t mcp.Tool) []Label
+func (l *Labeler) ResourceLabels(server, uri string, listed bool) []Label
+func (l *Labeler) PromptLabels(server string) []Label
 type State struct {
     Tainted   bool      `json:"tainted"`   // untrusted content seen
     Private   bool      `json:"private"`   // private data seen
@@ -251,19 +253,55 @@ working directory, then runs two pumps.
   labels come from the name alone. Allow: forward and record the request in
   the pending table. Deny: do not forward; answer the client directly. Ask:
   see section 9.
-- `tools/call` notification (no `id`): dropped in enforce mode and logged as
-  `frame.drop`, because a server may still run it while skipping response
-  checks. Forwarded and logged in monitor mode.
+- `resources/read`, `resources/subscribe`, `prompts/get` requests: check the
+  params (missing or non-string `uri`/`name` or undecodable params are refused
+  with `-32602` in enforce), get labels from `ResourceLabels` or
+  `PromptLabels`, and ask the flow engine with `Tool.Name` set to the method
+  and `Args` set to the raw params. Deny/Ask is answered with JSON-RPC error
+  `-32603` using the same text and `afw allow` hint as a tool denial.
+- `tools/call`, `resources/read`, `resources/subscribe` and `prompts/get`
+  notifications (no `id`): dropped in enforce mode and logged as `frame.drop`,
+  because a server may still run them while skipping response checks.
+  Forwarded and logged in monitor mode.
 - A response to a request the **proxy** sent (id starts with `afw-`): consume
   it, never forward.
 - Anything else: forward untouched.
 
 **server→client pump** reads the child's stdout line by line:
+- Response whose id is in the pending table as `initialize`: scan
+  `instructions` and every other string. If `instructions` has a finding at or
+  above `detect.hide_at`, remove only the `instructions` field, audit
+  `instructions.hide` per rule, and print one stderr line; a lower finding of
+  a tainting rule, or a tainting finding in any other field, marks the session
+  tainted. Clean responses are forwarded byte for byte.
 - Response whose id is in the pending table as `tools/list`: run pins and
   detectors, remove tools that must be hidden, re-encode, forward.
+- Response pending as `resources/list`, `resources/templates/list` or
+  `prompts/list`: scan each entry separately, remove entries at or above
+  `detect.hide_at` (audit `list.hide`, one stderr line), keep other entries as
+  raw bytes, and taint if a shown entry or a field beside the list tripped a
+  tainting rule. A hidden resource or prompt can still be asked for by address
+  or name: its content is then scanned like any other. From
+  `resources/list`, remember kept `uri` strings across pages (capped at 10000
+  URIs total and 8 KiB each); `resources/templates/list` adds nothing.
 - Response pending as `tools/call`: scan the output text, mark the session
   store per the tool's labels and the scan, forward (or replace, when policy
   says `on_injected_output: block`).
+- Response pending as `tasks/result`: same scan and `isError` withheld replies
+  as `tools/call`, with an empty tool name and no label marks (labels were
+  marked when `tools/call` was answered).
+- Response pending as `resources/read` (errors included): mark by
+  `ResourceLabels`, scan `contents` (`blob` follows `walkBinary`) and extra
+  fields, taint, and obey block mode and session-state failure (`-32603` when
+  withheld).
+- Response pending as `prompts/get` (errors included): mark by `PromptLabels`
+  (plus `ResourceLabels` without egress for any embedded `type: "resource"`
+  item), scan `description`, `messages` and extra fields, taint, and obey
+  block mode and session-state failure (`-32603` when withheld).
+- Every other response to a pending client request (`completion/complete`,
+  `tasks/get`, vendor and future methods, errors included): scan all strings,
+  taint on tainting findings or undecodable results, and obey block mode
+  (`-32603` when withheld), with no label marks.
 - `notifications/tools/list_changed`: forward. The next `tools/list` result is
   checked as usual.
 - Anything else: forward untouched.
@@ -461,8 +499,13 @@ embedded `resource.text` and `resource_link` descriptions), on
 `error.message` and strings in `error.data`. Result fields MCP does not define
 (such as `toolResult` from old protocol versions) and object keys that do not
 look like plain names are read too. `data` of `image` and `audio` items and
-`blob` inside `resource` are skipped only when they hold base64 that is not
-text. A result that cannot be decoded counts as an injected one.
+`blob` inside `resource` (and `resources/read` contents) are skipped only when
+they hold base64 that is not text. The same `CheckText` rules run on
+`initialize` (`instructions` and all other fields), on each entry of
+`resources/list`, `resources/templates/list` and `prompts/list`, on
+`prompts/get` messages (single content item or list), on `tasks/result`, and
+on all strings of every other server response. A result that cannot be decoded
+counts as an injected one; an empty JSON object `{}` is valid.
 
 | ID | Name | Fires on | Severity |
 |---|---|---|---|
@@ -537,6 +580,26 @@ package, and the guess decides.
 Unknown tools with no evidence get no label. `flow.unknown_is_egress: true`
 treats them as egress.
 
+**Resources and prompts.** `servers.<name>.resources` and
+`servers.<name>.prompts` set the labels for `resources/read`,
+`resources/subscribe` and `prompts/get`. When absent:
+
+- Resources default to `source:untrusted` and `data:private` because `afw`
+  cannot know what a resource holds. If the server did not list that exact URI
+  in `resources/list` during this session and it is not a file on this machine
+  (`file://host/path` is not), `sink:egress` is added because the model may
+  have constructed the URI itself.
+- Prompts default to no labels because the user selects them and their text is
+  scanned. An embedded `type: "resource"` item in a `prompts/get` response
+  also marks session state using `ResourceLabels` without egress.
+
+Setting `servers.<name>.resources` or `servers.<name>.prompts` (including `[]`)
+replaces the default completely, the egress guess included. Listing methods
+(`resources/list`, `resources/templates/list`, `prompts/list`) do not mark
+session flags by labels, because clients call them at startup and every
+session would be flagged immediately; a shown entry that still tripped a
+tainting rule does mark `Tainted`.
+
 ### The session store
 
 The **session key** is `pid-<n>`, the parent PID of `afw proxy`, which is the
@@ -567,14 +630,15 @@ to true, so concurrent proxies cannot undo each other.
 
 ### When flags are set
 
-Every `tools/call` response counts before it is forwarded, including `isError`
-results and JSON-RPC error responses, because their text reaches the model.
+Every `tools/call`, `resources/read` and `prompts/get` response counts before
+it is forwarded, including `isError` results and JSON-RPC error responses,
+because their text reaches the model.
 
 | After | Sets |
 |---|---|
-| A `tools/call` result or error response from a tool labelled `source:untrusted` | `Tainted` |
-| Any tool output or error response with a D001, D002, D004, D010 or D012 finding, or a result that cannot be decoded | `Tainted` |
-| A `tools/call` result or error response from a tool labelled `data:private` | `Private` |
+| A `tools/call`, `resources/read` or `prompts/get` response (including errors, or a prompt embedding a resource) whose labels include `source:untrusted` | `Tainted` |
+| Any server response (including `tasks/result`, shown list entries, unstripped `initialize` instructions or other `initialize` fields, errors and other methods) with a D001, D002, D004, D010 or D012 finding, or an undecodable result | `Tainted` |
+| A `tools/call`, `resources/read` or `prompts/get` response (including errors, or a prompt embedding a resource) whose labels include `data:private` | `Private` |
 
 ### Decide
 
@@ -588,7 +652,7 @@ order, and lists all that fail:
 | `bad-args` | The arguments are not one JSON object | Deny |
 | `path-outside-roots` | A path is outside `servers.<name>.roots`, when set. Any tool | Deny |
 | `secret-in-args` | An AWS key, GitHub token, private key block or JWT is in any argument of an egress tool | Deny |
-| `egress-host` | A URL goes to a host not in `egress_allow`, when set. Any tool | Deny |
+| `egress-host` | A URL goes to a host not in `egress_allow`, when set. Any tool; not a listed resource with a scheme of its own, such as `note://welcome` | Deny |
 | `trifecta` | The tool is `sink:egress`, and `State.Tainted` and `State.Private` are both true | `on_trifecta` (default Ask) |
 
 Any Deny beats Ask. Nothing failed: Allow. Reasons are fixed sentences without
@@ -619,8 +683,10 @@ path inside a command line, or a link changed after the check.
 
 ## 9. Decisions: allow, hide, deny, ask
 
-**Hide.** The tool is removed from the `tools/list` result before the client
-sees it. One stderr line names the tool and the rule.
+**Hide.** A poisoned tool, resource, resource template or prompt entry is
+removed from its list response before the client sees it, and poisoned server
+`instructions` are removed from the `initialize` response while every other
+field stays. One stderr line names the hidden item and the rules.
 
 **Deny.** The proxy answers the client's `tools/call` itself with a normal
 result that the model can read, not a protocol error, using only the rule names
@@ -631,11 +697,14 @@ and fixed reason (never arguments):
  "text":"Blocked by afw (trifecta): This session has read untrusted content and private data, so sending data out is restricted. Tell the user. To allow this one call, they can run: afw allow 3f9c2a"}]}}
 ```
 
-When no approval id was recorded, the last sentence is omitted. On `tools/call`
-responses in enforce mode, failing to save the session state or hitting a
-tainting finding (or undecodable result) under `on_injected_output: block` also
-replaces the response with an `isError` result naming only the rules and
-withholding the output.
+For `resources/read`, `resources/subscribe` and `prompts/get`, which have no
+`isError` result shape, a denial is a JSON-RPC error (`-32603`) carrying the
+same message text and `afw allow` hint. When no approval id was recorded, the
+last sentence is omitted. In enforce mode, failing to save session state or
+hitting a tainting finding (or undecodable result) under
+`on_injected_output: block` withholds the response with an `isError` result
+for `tools/call` and `tasks/result`, and with a JSON-RPC `-32603` error for
+every other method.
 
 `3f9c2a` names a record in `allow/`. The record holds the full SHA-256 of the
 session, server, tool, canonical arguments and failed rules, so an approval
@@ -692,6 +761,9 @@ servers:
     labels:
       search_issues: [source:untrusted]
       create_issue: [sink:egress]
+  notes:
+    resources: [data:private]  # replaces the default labels
+    prompts: []
 ```
 
 Unknown keys are an error (strict decoding), so a typo cannot silently turn a
@@ -709,6 +781,15 @@ strict:
   turns the path check off for that server; an empty list is an error.
 - `labels.<tool>: []` means "this tool has no labels" and overrides the
   catalogue and the guess. A tool with nothing after the colon is an error.
+- `servers.<name>.resources` and `servers.<name>.prompts` each take a list of
+  labels with the same strictness (`null` is an error, `[]` means no labels,
+  unknown and duplicate labels are errors with line numbers). When absent,
+  resources default to `[source:untrusted, data:private]` (plus `sink:egress`
+  for unlisted URIs that are not local files) and prompts default to `[]`. A
+  present key replaces the default completely, including the egress guess.
+  List responses (`resources/list`, `resources/templates/list`, `prompts/list`)
+  do not mark session flags by labels because clients fetch them at startup,
+  which would flag every session immediately.
 - `egress_allow` takes host names and IP addresses only: no scheme, port, path
   or wildcard.
 - Only a missing `afw.yaml` gives the defaults. A dangling link, a folder or an
@@ -733,9 +814,9 @@ written in one `write`, so processes do not interleave):
 
 Events: `proxy.start`, `proxy.exit`, `pin.new`, `pin.added`, `pin.changed`,
 `pin.removed`, `pin.command_changed`, `pin.duplicate`, `pin.lock_error`,
-`pin.hash_error`, `pin.parse_error`, `pin.blocked_call`, `list.hide`, `call.allow`,
-`call.deny`, `call.ask`, `call.approved`, `output.flag`, `session.mark`,
-`sidecar.down`, `frame.drop`, `inspector.panic`.
+`pin.hash_error`, `pin.parse_error`, `pin.blocked_call`, `list.hide`,
+`instructions.hide`, `call.allow`, `call.deny`, `call.ask`, `call.approved`,
+`output.flag`, `session.mark`, `sidecar.down`, `frame.drop`, `inspector.panic`.
 
 The audit record has no severity field: events the table calls high severity
 (`pin.changed`, `pin.duplicate`, `pin.command_changed`, `pin.lock_error`) start
@@ -769,7 +850,8 @@ by text hash for the life of the process. If the socket is missing or a call
 fails, it returns `ErrUnavailable`; the caller logs `sidecar.down` once and
 carries on with rules only (or denies, per `ml.on_sidecar_down`).
 
-AFW-D010 checks tool outputs only, not tool definitions. On the suite A
+AFW-D010 checks `tools/call` outputs only, not tool definitions, resources,
+prompts or instructions. On the suite A
 `heldout` split the rules alone catch 328 of 404 poisoned tools with no false
 positives. Adding a model to them gives:
 

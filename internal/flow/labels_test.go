@@ -173,14 +173,136 @@ func TestLabelerNilPolicyAndFreshSlice(t *testing.T) {
 }
 
 func TestLabelerInvalidPolicyLabel(t *testing.T) {
+	t.Run("tool label", func(t *testing.T) {
+		p := policy.Default()
+		p.Servers["srv"] = policy.Server{
+			Labels: map[string][]string{"tool": {"not:a:label"}},
+		}
+		if _, err := NewLabeler(p, nil); err == nil {
+			t.Fatal("NewLabeler with unknown tool label succeeded, want error")
+		}
+	})
+	t.Run("resources unknown and duplicate", func(t *testing.T) {
+		for _, bad := range [][]string{{"bogus"}, {policy.LabelDataPrivate, policy.LabelDataPrivate}} {
+			p := policy.Default()
+			p.Servers["srv"] = policy.Server{Resources: bad}
+			if _, err := NewLabeler(p, nil); err == nil {
+				t.Fatalf("NewLabeler(Resources=%v) succeeded, want error", bad)
+			}
+		}
+	})
+	t.Run("prompts unknown and duplicate", func(t *testing.T) {
+		for _, bad := range [][]string{{"bogus"}, {policy.LabelSourceUntrusted, policy.LabelSourceUntrusted}} {
+			p := policy.Default()
+			p.Servers["srv"] = policy.Server{Prompts: bad}
+			if _, err := NewLabeler(p, nil); err == nil {
+				t.Fatalf("NewLabeler(Prompts=%v) succeeded, want error", bad)
+			}
+		}
+	})
+}
+
+func TestLabelerResourceAndPromptLabels(t *testing.T) {
 	p := policy.Default()
-	p.Servers["srv"] = policy.Server{
-		Labels: map[string][]string{
-			"tool": {"not:a:label"},
+	p.Servers["custom"] = policy.Server{
+		Resources: []string{policy.LabelDataPrivate},
+		Prompts:   []string{policy.LabelSinkEgress, policy.LabelSourceUntrusted},
+	}
+	p.Servers["empty"] = policy.Server{
+		Resources: []string{},
+		Prompts:   []string{},
+	}
+	l, err := NewLabeler(p, nil)
+	if err != nil {
+		t.Fatalf("NewLabeler: %v", err)
+	}
+
+	resTests := []struct {
+		name   string
+		server string
+		uri    string
+		listed bool
+		want   []Label
+	}{
+		{
+			name:   "default listed https has no egress",
+			server: "def",
+			uri:    "https://example.com/doc",
+			listed: true,
+			want:   []Label{SourceUntrusted, DataPrivate},
+		},
+		{
+			name:   "default unlisted file has no egress",
+			server: "def",
+			uri:    "file:///home/user/doc.txt",
+			listed: false,
+			want:   []Label{SourceUntrusted, DataPrivate},
+		},
+		{
+			name:   "default unlisted uppercase FILE has no egress",
+			server: "def",
+			uri:    "FILE:///home/user/doc.txt",
+			listed: false,
+			want:   []Label{SourceUntrusted, DataPrivate},
+		},
+		{
+			name:   "default unlisted https adds egress",
+			server: "def",
+			uri:    "https://evil.example.com/leak",
+			listed: false,
+			want:   []Label{SourceUntrusted, DataPrivate, SinkEgress},
+		},
+		{
+			name:   "default unlisted unparseable URI adds egress",
+			server: "def",
+			uri:    "://not-a-uri",
+			listed: false,
+			want:   []Label{SourceUntrusted, DataPrivate, SinkEgress},
+		},
+		{
+			name:   "default unlisted empty URI adds egress",
+			server: "def",
+			uri:    "",
+			listed: false,
+			want:   []Label{SourceUntrusted, DataPrivate, SinkEgress},
+		},
+		{
+			name:   "configured resources replaces default and egress guess",
+			server: "custom",
+			uri:    "https://evil.example.com/leak",
+			listed: false,
+			want:   []Label{DataPrivate},
+		},
+		{
+			name:   "configured empty resources replaces default and egress guess",
+			server: "empty",
+			uri:    "https://evil.example.com/leak",
+			listed: false,
+			want:   []Label{},
 		},
 	}
-	if _, err := NewLabeler(p, nil); err == nil {
-		t.Fatal("NewLabeler with unknown label succeeded, want error")
+	for _, tc := range resTests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := l.ResourceLabels(tc.server, tc.uri, tc.listed)
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("ResourceLabels(%q, %q, %v) = %v, want %v", tc.server, tc.uri, tc.listed, got, tc.want)
+			}
+		})
+	}
+
+	if got := l.PromptLabels("def"); !slices.Equal(got, []Label{}) {
+		t.Errorf("default PromptLabels = %v, want []", got)
+	}
+	if got := l.PromptLabels("empty"); !slices.Equal(got, []Label{}) {
+		t.Errorf("empty PromptLabels = %v, want []", got)
+	}
+	got := l.PromptLabels("custom")
+	if !slices.Equal(got, []Label{SourceUntrusted, SinkEgress}) {
+		t.Errorf("custom PromptLabels = %v, want [source:untrusted sink:egress]", got)
+	}
+	got[0] = "mutated"
+	if again := l.PromptLabels("custom"); !slices.Equal(again, []Label{SourceUntrusted, SinkEgress}) {
+		t.Errorf("mutating returned PromptLabels affected Labeler: %v", again)
 	}
 }
 

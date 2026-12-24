@@ -44,6 +44,9 @@ type Call struct {
 	Hidden   bool
 	Unlisted bool
 	Dir      string // working folder of the server, for relative paths
+	// NoHostCheck is set for a resource URI that the server listed itself and
+	// that is not a web address: in note://welcome, "welcome" is not a host.
+	NoHostCheck bool
 }
 
 // Verdict is the outcome of Decide.
@@ -99,7 +102,7 @@ func Decide(p *policy.Policy, s State, c Call) Verdict {
 				addDeny("secret-in-args", "The arguments appear to contain "+kind+".")
 			}
 		}
-		if checkHostsDenied(p.EgressAllow, egress, items) {
+		if !c.NoHostCheck && checkHostsDenied(p.EgressAllow, egress, items) {
 			addDeny("egress-host", reasonEgressHost)
 		}
 	}

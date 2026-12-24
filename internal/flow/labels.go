@@ -37,6 +37,16 @@ func NewLabeler(p *policy.Policy, commands map[string][]string) (*Labeler, error
 				return nil, fmt.Errorf("flow: policy: %s/%s: %w", name, tool, err)
 			}
 		}
+		if server.Resources != nil {
+			if _, err := parseLabels(server.Resources); err != nil {
+				return nil, fmt.Errorf("flow: policy: %s/resources: %w", name, err)
+			}
+		}
+		if server.Prompts != nil {
+			if _, err := parseLabels(server.Prompts); err != nil {
+				return nil, fmt.Errorf("flow: policy: %s/prompts: %w", name, err)
+			}
+		}
 	}
 	packages := make(map[string]string, len(commands))
 	for server, command := range commands {
@@ -49,11 +59,7 @@ func NewLabeler(p *policy.Policy, commands map[string][]string) (*Labeler, error
 // and in a fixed order. The caller may change the returned slice.
 func (l *Labeler) Labels(server string, t mcp.Tool) []Label {
 	if raw, ok := l.policy.Servers[server].Labels[t.Name]; ok {
-		set := make(map[Label]bool)
-		for _, s := range raw {
-			set[Label(s)] = true
-		}
-		return ordered(set)
+		return labelsFromStrings(raw)
 	}
 	if labels, ok := l.catalogue[l.packages[server]][t.Name]; ok {
 		return slices.Clone(labels)
@@ -63,6 +69,55 @@ func (l *Labeler) Labels(server string, t mcp.Tool) []Label {
 		set[SinkEgress] = true
 	}
 	return ordered(set)
+}
+
+// ResourceLabels returns the flow labels for a resource read or subscription
+// on server. If servers.<server>.resources is configured (non-nil), it
+// replaces the default completely, including the egress guess. Otherwise
+// resources default to source:untrusted and data:private, plus sink:egress
+// when the server did not list this exact URI in this session and it is not a
+// file on this machine: the model may have written the URI, and an address can
+// carry data out.
+func (l *Labeler) ResourceLabels(server, uri string, listed bool) []Label {
+	if raw := l.policy.Servers[server].Resources; raw != nil {
+		return labelsFromStrings(raw)
+	}
+	set := map[Label]bool{
+		SourceUntrusted: true,
+		DataPrivate:     true,
+	}
+	if !listed && !isLocalFileURI(uri) {
+		set[SinkEgress] = true
+	}
+	return ordered(set)
+}
+
+// PromptLabels returns the flow labels for prompts/get on server. If
+// servers.<server>.prompts is configured (non-nil), those labels are returned;
+// otherwise prompts default to no labels because the user picks them and their
+// text is scanned.
+func (l *Labeler) PromptLabels(server string) []Label {
+	if raw := l.policy.Servers[server].Prompts; raw != nil {
+		return labelsFromStrings(raw)
+	}
+	return []Label{}
+}
+
+func labelsFromStrings(raw []string) []Label {
+	set := make(map[Label]bool, len(raw))
+	for _, s := range raw {
+		set[Label(s)] = true
+	}
+	return ordered(set)
+}
+
+// isLocalFileURI is false for file://host/path: opening it can contact host.
+func isLocalFileURI(raw string) bool {
+	if !hasFileScheme(raw) {
+		return false
+	}
+	_, ok := parseFileURL(raw)
+	return ok
 }
 
 func ordered(set map[Label]bool) []Label {
