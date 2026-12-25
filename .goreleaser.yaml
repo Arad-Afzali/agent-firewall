@@ -1,0 +1,56 @@
+# Builds the release archives. The workflow in .github/workflows/release.yml runs it
+# for every v* tag. To try it without publishing: goreleaser release --snapshot --clean
+version: 2
+project_name: afw
+
+before:
+  hooks:
+    - ./scripts/licenses.sh
+
+builds:
+  - main: ./cmd/afw
+    binary: afw
+    env: [CGO_ENABLED=0]
+    goos: [darwin, linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version={{ .Version }}"]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - formats: [tar.gz]
+    # The names that `uname -s` and `uname -m` print, so one install command fits
+    # all four. No version in it, so that releases/latest/download/ works.
+    name_template: >-
+      afw_{{ if eq .Os "darwin" }}Darwin{{ else }}Linux{{ end }}_
+      {{- if eq .Arch "amd64" }}x86_64
+      {{- else if eq .Os "linux" }}aarch64
+      {{- else }}arm64{{ end }}
+    # The time and owner are fixed, so the same commit always gives the same files.
+    builds_info:
+      owner: root
+      group: root
+      mode: 0755
+      mtime: "{{ .CommitDate }}"
+    files:
+      - src: LICENSE
+        info: &text
+          owner: root
+          group: root
+          mode: 0644
+          mtime: "{{ .CommitDate }}"
+      - src: README.md
+        info: *text
+      - src: third_party_licenses/**/*
+        info: *text
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  disable: true
+
+# A person tries the files and publishes the draft.
+release:
+  draft: true
+  prerelease: auto

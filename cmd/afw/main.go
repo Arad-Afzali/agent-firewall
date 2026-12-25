@@ -7,7 +7,8 @@ import (
 	"os"
 )
 
-const version = "0.0.0-dev"
+// version is set by the release build (.goreleaser.yaml).
+var version = "0.0.0-dev"
 
 const usage = `afw - a firewall for AI agents that use MCP tools
 

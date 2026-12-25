@@ -395,7 +395,7 @@ or container.
 exfiltration attack succeeding without `afw` and being stopped with it.
 **Done when:** linked from the README.
 
-### - [ ] T26 · Release v0.1
+### - [x] T26 · Release v0.1
 **Needs:** T24. GoReleaser config for macOS and Linux (amd64, arm64),
 checksums, a release workflow triggered by a `v*` tag with actions pinned to
 commit hashes, `afw version` set by `-ldflags`. **Done when:** `v0.1.0` is
