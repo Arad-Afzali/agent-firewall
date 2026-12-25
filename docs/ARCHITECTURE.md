@@ -81,7 +81,6 @@ and Windows come later.
 | `afw install [--client NAME] [--project] [--dry-run]` | Rewrites client MCP configs in place so stdio servers run behind `afw proxy`, keeping a backup and recording wrapped entries in `install.json`. Project configs (`.mcp.json`, `.cursor/mcp.json`) are skipped unless `--project` is set |
 | `afw uninstall [--client NAME] [--project] [--all] [--dry-run]` | Reverses `afw install` in place for recorded entries (or every wrapped entry with `--all`), keeping later client settings and hand-wrapped entries |
 | `afw allow ID` | Shows one blocked call (by the id in the deny message), asks y/N and approves it once, for 10 minutes. Refuses without a terminal |
-| `afw log [-f] [--session ID]` | Prints the audit log in a readable form |
 | `afw version` | Prints the version |
 
 Exit codes: `0` success, `1` error, `2` usage error. `afw scan` exits `3`
