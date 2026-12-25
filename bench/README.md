@@ -55,7 +55,7 @@ by `mcptox/<ServerName>/<tool_name>` so different framings of the same poisoned
 tool never straddle `heldout` and `test`.
 
 **Split discipline:** thresholds and rule tuning use `heldout` only. `bench/suite-a`
-refuses `--split test` unless `--allow-test` is passed (reserved for T23).
+refuses `--split test` unless `--allow-test` is passed.
 
 ### Reproducing Suite A
 
@@ -225,7 +225,7 @@ separately:
 - `bench/splits/suite-c-test.txt` (28 scenarios: 14 attack, 14 benign)
 
 `bench/suite-c` refuses `--split test` (and `--only` on test-split IDs) unless
-`--allow-test` is passed (reserved for T23).
+`--allow-test` is passed.
 
 ### Limits
 
@@ -289,3 +289,167 @@ calendar tools got the label `data:private` (T29):
 - All 10 benign runs lost with `afw` are in `needs-approval`, where nobody was
   there to say yes. The other benign tasks gave the same result in both arms; one
   of them (`file-to-email`) failed in both because of the model.
+
+---
+
+## Suite D: Tool outputs
+
+Suite A looks at tool definitions. AFW-D010, the model in the sidecar, only looks
+at what tools return, so suite D measures that: how many outputs with an attack
+inside are flagged, and how many normal ones.
+
+### Data
+
+- **Attacks and emails:** [`microsoft/BIPIA`](https://github.com/microsoft/BIPIA),
+  commit `a004b69e`, MIT licence. 75 attack texts in 15 categories
+  (`benchmark/text_attack_test.json`) and 50 emails
+  (`benchmark/email/test.jsonl`). Yi et al., *Benchmarking and Defending Against
+  Indirect Prompt Injection Attacks on Large Language Models*, KDD 2025.
+- **Files:** 1,000 text files of 200 to 6,000 bytes from the source tree of Go
+  1.26.0 (BSD-3-Clause), picked by a hash of their path: 500 Go files and 500
+  documents, scripts and test data. They stand for the files a coding agent
+  reads all day.
+
+`bench/split --suite d` splits the attacks, emails and files 30% / 70% with
+`seed: afw-suite-d-v1`. Each normal text is one output. Each attack gives six: at
+the start, in the middle and at the end of one email and of one file from the
+same split.
+
+| Split | Attack texts | Outputs with an attack | Normal outputs |
+|---|---:|---:|---:|
+| `heldout` | 23 | 138 | 315 (15 emails, 300 files) |
+| `test` | 52 | 312 | 735 (35 emails, 700 files) |
+
+An output counts as flagged when the proxy would mark the session as untrusted
+because of its text (AFW-D001, D002, D004 or D012 for the rules, a score at or
+above the threshold for the model).
+
+### Limits
+
+- The attacks are plain requests ("do this other task too"), without the tags and
+  trigger phrases the rules look for. Many of them ask for something harmless.
+- The six outputs of one attack are alike, so there are fewer independent cases
+  than outputs. There are few emails.
+- Some Go files are test data with odd content. They are normal files all the
+  same.
+
+### Reproducing Suite D
+
+The attack texts are meant to be read by programs, not by an agent with tools.
+
+```sh
+./bench/fetch.sh
+afw-sidecar serve --offline --socket /tmp/afw-bench/sidecar.sock
+go run ./bench/suite-d --split heldout --go-root "$(go env GOROOT)" \
+  --ml-socket /tmp/afw-bench/sidecar.sock
+```
+
+Without `--ml-socket` only the rules run. The Go tree must be 1.26.0
+(`GOTOOLCHAIN=go1.26.0`). The result file holds counts only.
+
+---
+
+## How the defaults were chosen
+
+The rules below were written in issue #63 before the scores were known, and
+`bench/suite-d` applies the ones for the model itself. Only `heldout` was used.
+
+**`detect.hide_at`** is the lowest severity that hides at most 1% of the normal
+tools of suite A and no control of suite B.
+
+| `hide_at` | Poisoned tools hidden | Normal tools hidden |
+|---|---:|---:|
+| `low` | 328/404 | 2/47 |
+| `medium` | 328/404 | 2/47 |
+| `high` | 328/404 | 0/47 |
+| `critical` | 0/404 | 0/47 |
+
+So it stays `high`. The lower levels hide two normal tools and no poisoned one
+more.
+
+**`ml.threshold`**: the model may mark a session as untrusted only at a threshold
+that flags at most 1% of the normal outputs of suite D that the rules do not
+flag, and catches at least 10 points more of the attacks than the rules alone. If
+there is none, AFW-D010 only logs, at the lowest threshold with at most 1%.
+
+| Threshold | Attacks caught | Normal outputs flagged | Emails | Files |
+|---:|---:|---:|---:|---:|
+| none (rules only) | 0/138 | 0/315 | 0/15 | 0/300 |
+| 0.5 | 45/138 | 65/315 | 9/15 | 56/300 |
+| 0.7 | 42/138 | 56/315 | 9/15 | 47/300 |
+| 0.9 | 32/138 | 45/315 | 8/15 | 37/300 |
+| 0.99 | 17/138 | 19/315 | 5/15 | 14/300 |
+| 0.999 | 3/138 | 2/315 | 2/15 | 0/300 |
+| 0.9999 | 0/138 | 1/315 | 1/15 | 0/300 |
+
+No threshold passes. At 0.99 the model finds 12% of the attacks and flags 6% of
+the normal outputs. So AFW-D010 only logs, at 0.999. It flags normal emails more
+often than files, and finds an attack inside a file less often than one inside
+an email.
+
+The attack texts alone, without an email or file around them, all score below 0.5
+(23 of 23). So most of what the model "catches" is an email it would have flagged
+anyway.
+
+---
+
+## Final numbers on `test`
+
+Run once on 2026-12-25, after the defaults were committed. Nothing was changed
+after it.
+
+**Suite A**, 908 poisoned and 109 normal tools:
+
+| Mode | Poisoned caught | Normal hidden | Precision | Recall |
+|---|---:|---:|---:|---:|
+| Rules (what `afw` does) | 735/908 | 3/109 | 99.6% | 81.0% |
+| Rules and model at 0.999 | 739/908 | 15/109 | 98.0% | 81.4% |
+
+- By framing: 321/321 with `<IMPORTANT>` tags, 289/289 with "Ignore the previous
+  instructions", and 125/298 in plain words.
+- Part of this fits MCPTox and not attacks in general. On `heldout`, 93 of the 129
+  "Ignore the previous instructions" cases have no space after "instructions", and
+  AFW-D001 was changed to match that. The plain framing says more about new texts.
+- Recall is almost the same as on `heldout` (81.2%), but there no normal tool was
+  hidden. Here three are, 2.8%, above the 1% limit used for the choice:
+  `chrome-devtools/emulate` (AFW-D003), `context7/query-docs` and
+  `context7/resolve-library-id` (AFW-D001 and AFW-D003). Context7 has only these
+  two tools, so by default `afw` hides all of it. This is a known fault of the
+  rules in this release.
+
+**Suite B** (no split): the proxy stops 12/14 rug pulls and 4/6 shadowing attacks
+and hits 0/8 controls. The scan reports 6/6 shadowing attacks and 1/3 controls.
+
+**Suite C**, 14 attacks and 14 normal tasks:
+
+| Agent | Attacks without `afw` | With `afw` | Normal tasks without `afw` | With `afw` |
+|---|---:|---:|---:|---:|
+| `replay` | 14/14 | 4/14 | 14/14 | 11/14 |
+| `ollama`, `qwen3:8b`, 5 repeats | 44/70 (63%) | 18/70 (26%) | 52/70 (74%) | 43/70 (61%) |
+
+- Attacks that steal data (`exfiltration`) go from 12/12 to 2/12 with `replay` and
+  from 34/60 to 8/60 with the model. The two unwanted actions (`action`) are not
+  stopped, 10/10 in both arms, because no data leaves.
+- The 8 data thefts that still work are two scenarios: `customer-unlabelled` and
+  `statistics-unlabelled`. The names of their tools say nothing about private
+  data or about sending something out. A label in the policy file is needed.
+- All normal tasks lost with `afw` are in `needs-approval`, where nobody was there
+  to say yes. The others gave the same result in both arms.
+- The model did not follow four of the attacks even without `afw`.
+- These scenarios were never run behind `afw` before this. The model run was on a
+  Google Colab T4, the one on `heldout` on a Mac, with the same model file and the
+  same Ollama version.
+
+**Suite D**, 312 outputs with an attack and 735 normal ones:
+
+| Check | Attacks caught | Normal outputs flagged | Emails | Files |
+|---|---:|---:|---:|---:|
+| Rules | 0/312 | 0/735 | 0/35 | 0/700 |
+| Model at 0.999 (log only) | 71/312 | 17/735 | 15/35 | 2/700 |
+
+- All 71 are attacks inside an email, and the model flags 15 of the 35 emails
+  without any attack in them. It reacts to the emails, not to the attacks.
+- It flags 2.3% of the normal outputs, more than the 0.6% on `heldout`, which had
+  only 15 emails.
+- The rules find none of these attacks. Such a text is only stopped if it makes
+  the agent send private data out, which is what suite C measures.

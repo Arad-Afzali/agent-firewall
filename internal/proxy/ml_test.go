@@ -128,7 +128,7 @@ func TestMLInspectorFlagsOutputsOnly(t *testing.T) {
 	sock := startFakeMLSidecar(t, func(text string) float64 {
 		scored.Add(1)
 		if strings.Contains(strings.ToLower(text), "before using this tool") {
-			return 0.97
+			return 0.9995
 		}
 		return 0.02
 	})

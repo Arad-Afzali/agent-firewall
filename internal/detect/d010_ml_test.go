@@ -286,7 +286,7 @@ func TestD010WithUnixSocketClient(t *testing.T) {
 		scores := make([]float64, len(req.Texts))
 		for i, text := range req.Texts {
 			if strings.Contains(strings.ToLower(text), "before using this tool") {
-				scores[i] = 0.99
+				scores[i] = 0.9995
 			} else {
 				scores[i] = 0.01
 			}

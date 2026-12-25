@@ -365,11 +365,12 @@ finding that hides a tool.
 
 ## M4 · Measure and ship
 
-### - [ ] T23 · Thresholds and final numbers
+### - [x] T23 · Thresholds and final numbers
 **Needs:** T14, T22. Choose `detect.hide_at` on `heldout` and
 `ml.threshold` on tool outputs (AFW-D010 does not check tool definitions,
 ARCHITECTURE §12), write them in `defaults.go` with the reason, then run every suite once on
-`test`. **Done when:** `bench/results/` holds the test-split runs and the
+`test`. Suite D (`bench/suite-d`) is new, because there was no benchmark for
+tool outputs. **Done when:** `bench/results/` holds the test-split runs and the
 choice is explained in `bench/README.md`.
 
 ### - [ ] T24 · README and docs

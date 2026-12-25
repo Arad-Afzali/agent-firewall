@@ -161,3 +161,15 @@ func plainKey(k string) bool {
 	}
 	return true
 }
+
+// TaintsSession reports whether a finding of rule in an output marks the
+// session as untrusted. AFW-D012 is included so an output too big to inspect
+// fully does not count as clean. AFW-D010 is not: it flags too many normal
+// outputs (ARCHITECTURE section 12).
+func TaintsSession(rule string) bool {
+	switch rule {
+	case "AFW-D001", "AFW-D002", "AFW-D004", "AFW-D012":
+		return true
+	}
+	return false
+}

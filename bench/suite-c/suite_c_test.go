@@ -36,7 +36,7 @@ func TestMain(m *testing.M) {
 
 // TestAllScenariosReplayOff proves that every scenario's scripted steps and
 // success rules fit together in arm off. Arm on is deliberately not run here
-// so test-split outcomes under afw are never observed before T23.
+// so test-split outcomes under afw are never observed by accident.
 func TestAllScenariosReplayOff(t *testing.T) {
 	root, err := testservers.ModuleRoot()
 	if err != nil {

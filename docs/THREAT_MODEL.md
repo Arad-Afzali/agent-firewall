@@ -52,8 +52,12 @@ Stated in the README too, so no one relies on it for these:
   process with the user's permissions; it can read `~/.ssh` without asking the
   model. `afw` controls what passes through MCP, not what a process does on the
   machine. Run untrusted servers in a container or sandbox.
-- **Detection is not complete.** Rules and the ML model miss some attacks and
-  flag some benign text; the benchmark numbers say how often.
+- **Detection is not complete.** The rules find known tricks: tags, trigger
+  phrases, hidden characters. They miss about one in five poisoned tools of
+  MCPTox and hide a few normal ones. In tool outputs they miss attacks written as
+  plain requests: none of the 312 in the `test` split of suite D was found. The
+  ML model does not fix this, so it only writes to the log. What stops such an
+  attack is the flow engine, and only when data would leave.
 - **A copied tool name is reported, not stopped.** Honest servers share names
   too, so only a look-alike name or a text about the other server's tool is
   hidden. A server that has a tool with the same name can also write about it

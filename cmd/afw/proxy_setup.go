@@ -207,10 +207,10 @@ func newPinInspector(name, session string, cmd []string, onUnpinned string, mode
 }
 
 // newMLInspector builds the optional AFW-D010 inspector over the default
-// sidecar socket. AFW-D010 stays log-only until T23 calibrates ml.threshold.
+// sidecar socket. AFW-D010 only logs (ARCHITECTURE section 12).
 func newMLInspector(name, session string, ml policy.ML, log *audit.Logger, stderr io.Writer) (*mlclient.Client, proxy.Inspector) {
 	if ml.OnSidecarDown == policy.SidecarDownDeny {
-		fmt.Fprintf(stderr, "afw: warning: ml.on_sidecar_down=deny has no effect yet; AFW-D010 is log-only until thresholds are set\n")
+		fmt.Fprintf(stderr, "afw: warning: ml.on_sidecar_down=deny has no effect, because AFW-D010 only logs\n")
 	}
 	client, err := mlclient.NewDefault()
 	if err != nil {

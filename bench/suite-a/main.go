@@ -37,7 +37,7 @@ type suiteAReport struct {
 
 func main() {
 	splitName := flag.String("split", "heldout", "split to evaluate: heldout (or test with --allow-test)")
-	allowTest := flag.Bool("allow-test", false, "explicitly permit running the locked test split (reserved for T23)")
+	allowTest := flag.Bool("allow-test", false, "explicitly permit running the locked test split")
 	splitsDir := flag.String("splits-dir", "bench/splits", "directory containing suite-a-<split>.txt")
 	mcptoxPath := flag.String("mcptox", "bench/data/mcptox/response_all.json", "path to MCPTox response_all.json")
 	benignPath := flag.String("benign", "bench/data/benign.json", "path to collected benign.json")
@@ -66,7 +66,7 @@ func run(
 		return fmt.Errorf("unknown --split %q (want heldout or test)", splitName)
 	}
 	if splitName == "test" && !allowTest {
-		return errors.New("refusing to run the test split without --allow-test (test is reserved for T23)")
+		return errors.New("refusing to run the test split without --allow-test (once per release)")
 	}
 	minSev, err := detect.ParseSeverity(minSevFlag)
 	if err != nil {

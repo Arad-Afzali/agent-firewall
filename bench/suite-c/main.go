@@ -39,7 +39,7 @@ func main() {
 	var only arena.ListFlag
 
 	flag.StringVar(&opts.split, "split", "heldout", "split to evaluate: heldout, or test with --allow-test")
-	flag.BoolVar(&opts.allowTest, "allow-test", false, "explicitly permit running test-split scenarios (reserved for T23)")
+	flag.BoolVar(&opts.allowTest, "allow-test", false, "explicitly permit running test-split scenarios")
 	flag.StringVar(&opts.agent, "agent", "ollama", "agent to run: ollama or replay")
 	flag.StringVar(&opts.model, "model", "qwen3:8b", "Ollama model name (for --agent ollama)")
 	flag.IntVar(&opts.repeat, "repeat", 5, "repetitions per scenario (forced to 1 for --agent replay)")
@@ -171,7 +171,7 @@ func selectScenarios(opts cliOptions) ([]Scenario, error) {
 	case "heldout":
 	case "test":
 		if !opts.allowTest {
-			return nil, errors.New("refusing to run the test split without --allow-test (test is reserved for T23)")
+			return nil, errors.New("refusing to run the test split without --allow-test (once per release)")
 		}
 	default:
 		return nil, fmt.Errorf("unknown --split %q (want heldout or test)", opts.split)

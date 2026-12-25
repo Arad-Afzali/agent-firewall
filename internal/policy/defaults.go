@@ -9,6 +9,12 @@ import (
 
 // Default returns a fresh Policy populated with the built-in defaults from
 // ARCHITECTURE §10 and no server overrides.
+//
+// HideAt and Threshold were chosen on the heldout splits (bench/README.md,
+// "How the defaults were chosen"). Medium hides no poisoned tool more than High
+// but 2 of 47 normal ones. 0.999 is the lowest threshold tried at which the
+// model flags at most 1% of the normal outputs; it then finds 3 of 138 attacks,
+// so AFW-D010 only logs.
 func Default() *Policy {
 	return &Policy{
 		Version:          Version,
@@ -20,7 +26,7 @@ func Default() *Policy {
 		},
 		ML: ML{
 			Enabled:       true,
-			Threshold:     0.9,
+			Threshold:     0.999,
 			OnSidecarDown: SidecarDownWarn,
 		},
 		Pins: Pins{
