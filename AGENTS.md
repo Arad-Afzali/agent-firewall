@@ -53,6 +53,7 @@ internal/paths/       XDG paths, atomic writes, locks
 internal/testservers/ MCP servers for tests, benign and malicious
 sidecar/              Python scoring service
 bench/                benchmarks; datasets are downloaded, never committed
+scripts/              used by the release build
 docs/                 design documents
 ```
 
@@ -96,6 +97,16 @@ do not quietly change interfaces other packages depend on.
   other than the author's, no emails, addresses, tokens or home paths. Fixture
   paths use `/home/user/...`.
 - Never commit datasets, model weights, `bench/data/` or files over 1 MB.
+
+## Releases
+
+1. Tag a commit of `main` whose CI passed: `git tag v0.1.0 && git push origin v0.1.0`.
+2. The workflow `release` runs the tests, builds the archives with GoReleaser
+   (`.goreleaser.yaml`) and creates a draft release.
+3. Download the files of the draft and try them, write the notes, then publish it.
+   A published version is never changed; a fix gets a new number.
+
+To build the archives without a tag: `goreleaser release --snapshot --clean`.
 
 ## Security
 

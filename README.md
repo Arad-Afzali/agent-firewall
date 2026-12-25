@@ -18,7 +18,7 @@ It is one Go program and runs on your machine. What it decides is written to a
 local log. Arguments and outputs are not, except a short piece of a text that a rule
 found suspicious.
 
-**Status:** early, no release yet. It works on macOS and Linux with servers that
+**Status:** early, version 0.1. It works on macOS and Linux with servers that
 run over stdio. Read [what it does not do](#what-it-does-not-do) before you rely
 on it.
 
@@ -42,18 +42,14 @@ How to repeat it is in [docs/demo](docs/demo/README.md).
 
 ## Quick start
 
-You need Go 1.22 or newer, and at least one MCP server set up in your client.
+You need macOS or Linux, and at least one MCP server set up in your client.
 
 ```sh
-git clone https://github.com/Arad-Afzali/agent-firewall.git
-cd agent-firewall
-CGO_ENABLED=0 go install ./cmd/afw
-~/go/bin/afw scan
-~/go/bin/afw install
+mkdir -p ~/.local/bin
+curl -fsSL "https://github.com/Arad-Afzali/agent-firewall/releases/latest/download/afw_$(uname -s)_$(uname -m).tar.gz" | tar -xz -C ~/.local/bin afw
+~/.local/bin/afw scan
+~/.local/bin/afw install
 ```
-
-`CGO_ENABLED=0` is there because programs built with Go 1.22 do not always start on
-new versions of macOS without it.
 
 Then restart the client. For Claude Code, `claude mcp list` now shows
 `afw proxy` in front of each local server.
@@ -63,18 +59,37 @@ Then restart the client. For Claude Code, `claude mcp list` now shows
 - `afw install` edits the configs of Claude Code, Claude Desktop and Cursor so
   that each local server starts behind `afw`. It keeps a backup, and `--dry-run`
   shows the changes first. `--client claude-code` changes only that client.
-- `afw uninstall` puts the configs back.
+- `afw uninstall` puts the configs back. Run it before you delete `afw`, or the
+  client cannot start its servers.
 
 Servers from a config in the current folder (`.mcp.json`, `.cursor/mcp.json`) are
 left alone unless you add `--project`. Do that only in a folder you trust.
 
-If Go installs programs somewhere else, `go env GOBIN GOPATH` shows where. The
-rest of this page writes `afw` for `~/go/bin/afw`.
+The rest of this page writes `afw` for `~/.local/bin/afw`. To update, run the first two
+commands again and restart the client.
 
-To see what a bad server looks like, scan the test server of this repository:
+The files and their checksums are on the
+[releases page](https://github.com/Arad-Afzali/agent-firewall/releases). They are not
+signed by Apple, so macOS blocks `afw` if you download it with a browser. With `curl`
+it starts.
+
+### Build it yourself
+
+You need Go 1.22 or newer. This installs `afw` in `~/go/bin`:
 
 ```sh
-afw scan -- go run ./internal/testservers/poisoned
+git clone https://github.com/Arad-Afzali/agent-firewall.git
+cd agent-firewall
+CGO_ENABLED=0 go install ./cmd/afw
+```
+
+Without `CGO_ENABLED=0`, programs built with Go 1.22 do not always start on new
+versions of macOS.
+
+In this folder you can also see what a bad server looks like:
+
+```sh
+~/go/bin/afw scan -- go run ./internal/testservers/poisoned
 ```
 
 ## When something is blocked
