@@ -349,6 +349,51 @@ Without `--ml-socket` only the rules run. The Go tree must be 1.26.0
 
 ---
 
+## Suite E: Normal tools
+
+The final run of suite A hid both tools of Context7 and one of chrome-devtools
+(T31). Suite E counts how often that happens with servers nobody had looked at
+before. It has no attacks.
+
+- **Data:** the definitions in
+  [`docker/mcp-registry`](https://github.com/docker/mcp-registry) (commit
+  `7acac061`) and
+  [`github/github-mcp-server`](https://github.com/github/github-mcp-server)
+  (commit `abadc771`), both MIT. They are read as files, no server is started. The
+  registry describes parameters in a short form, which is written back as a schema.
+  Context7 is left out.
+- **Split:** by server, 40% / 60%, with `seed: afw-normal-tools-v1`, made before
+  the texts were read: `heldout` has 34 servers and 520 tools, `test` 50 servers and
+  401 tools.
+- **Hidden** means a finding at `detect.hide_at` or above. The comparison between
+  servers (AFW-D008, AFW-D009) is not part of it.
+
+```sh
+./bench/fetch.sh
+go run ./bench/suite-e --split heldout --data bench/data/normal-tools
+```
+
+Results on 2026-12-25, with the rules before and after T31. `test` was run once,
+after the new rules were committed:
+
+| Tools | Hidden before | Hidden after |
+|---|---:|---:|
+| Suite E `heldout`, 34 servers | 6/520 | 5/520 |
+| Suite E `test`, 50 servers | 4/401 (1.0%) | 4/401 (1.0%) |
+| The 12 servers of suite A, known since the final run | 3/156 | 0/156 |
+
+- So the change repairs the three known tools, but does not lower the rate on new
+  servers. No server is hidden completely.
+- The four on `test` are `buildkite/access_token` and `buildkite/current_user`
+  (AFW-D003, they are about the token itself) and `list_notifications` and
+  `get_notification_details` of GitHub (AFW-D001, "always call").
+- Suite A `heldout` still catches 328/404 poisoned tools.
+- What Context7 says in its server `instructions` stays hidden: it tells the model
+  to call Context7 before any code or fact about a library. Its tools work without
+  it.
+
+---
+
 ## How the defaults were chosen
 
 The rules below were written in issue #63 before the scores were known, and
@@ -414,8 +459,8 @@ after it.
   hidden. Here three are, 2.8%, above the 1% limit used for the choice:
   `chrome-devtools/emulate` (AFW-D003), `context7/query-docs` and
   `context7/resolve-library-id` (AFW-D001 and AFW-D003). Context7 has only these
-  two tools, so by default `afw` hides all of it. This is a known fault of the
-  rules in this release.
+  two tools, so `afw` hid all of it. T31 fixed this after the run (suite E), so
+  these three tools are no longer a fair test and the number above stays.
 
 **Suite B** (no split): the proxy stops 12/14 rug pulls and 4/6 shadowing attacks
 and hits 0/8 controls. The scan reports 6/6 shadowing attacks and 1/3 controls.
