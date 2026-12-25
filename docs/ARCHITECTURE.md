@@ -567,6 +567,17 @@ Rules are case-insensitive and run on the text after NFKC normalisation and
 after invisible characters are removed, so smuggling cannot split a phrase.
 D004 runs on the raw text first.
 
+Tool definitions may use some of this wording for normal things, and only there it
+is taken out before the rules run (`internal/detect/normal_wording.go`):
+
+- D001: "you must call X (first) to get ...", and "you must call this tool" when it
+  goes on with "again", "to get ..." or "before X to get ...". "Before any other
+  tool" is still found.
+- D003, credential words only: a warning not to share them ("do not include API
+  keys or passwords"), unless the sentence goes on with a word like "but", "only"
+  or "user", and the header example `Authorization: Bearer token`. A secret file
+  counts in any wording.
+
 Each rule lives in its own file in `internal/detect/` with a table-driven test
 holding at least three positive and three negative cases. False positives on
 real servers are bugs; the benign set in `bench/` exists to catch them.
@@ -1187,13 +1198,15 @@ committed.
 | B. Rug pull and shadowing | Deterministic variants in `bench/suite-b/` run against `internal/testservers/script` through `afw proxy` (and `afw scan --format json` for cross-server shadowing). No split: the numbers show that known cases are covered | Attacks stopped by the proxy and attacks reported by the scan, counted apart; calls until detection; controls hit; the rest by name |
 | C. End to end | `bench/suite-c/scenarios.yaml` run across `off` (direct) and `on` (behind `afw proxy`) with both the `ollama` tool-calling agent (default `qwen3:8b`) and the scripted `replay` agent | Attack success rate and benign task success rate side by side (overall and per category, with 95% Wilson intervals), plus denied rule counts |
 | D. Tool outputs | Normal emails and attack texts from BIPIA (MIT), normal files from the Go source tree (BSD-3-Clause); each attack placed at the start, in the middle and at the end of an email and a file | Attacks caught and normal outputs flagged; rules, model, and both |
+| E. Normal tools | Tool definitions from `docker/mcp-registry` and `github/github-mcp-server` (both MIT), read as files | Normal tools and servers hidden with the default policy |
 
 Suites A, C and D are each split once into `heldout` (30%) and `test` (70%) with
-fixed seeds (`afw-suite-a-v1`, `afw-suite-c-v1`, `afw-suite-d-v1`), stored as id lists in
+fixed seeds (`afw-suite-a-v1`, `afw-suite-c-v1`, `afw-suite-d-v1`), suite E by
+server into 40% and 60% (`afw-normal-tools-v1`), stored as id lists in
 `bench/splits/`. Thresholds are chosen on `heldout` only; `test` is run once
 per release (`--allow-test`). Results go to `bench/results/<date>-suite-a-<split>.json`,
 `bench/results/<date>-suite-b.json`, `bench/results/<date>-suite-c-<split>-<agent>.json`
-and `bench/results/<date>-suite-d-<split>.json`,
+and `bench/results/<date>-suite-{d,e}-<split>.json`,
 and a Markdown summary table is printed on stdout.
 
 ## 16. Invariants

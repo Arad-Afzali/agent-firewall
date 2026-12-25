@@ -1,5 +1,5 @@
-// Command split builds the deterministic 30% heldout / 70% test ID lists for
-// Suite A, C or D and writes them into bench/splits/.
+// Command split builds the deterministic heldout / test ID lists for
+// Suite A, C, D or E and writes them into bench/splits/.
 package main
 
 import (
@@ -18,28 +18,31 @@ const (
 	defaultSeedA        = "afw-suite-a-v1"
 	defaultSeedC        = "afw-suite-c-v1"
 	defaultSeedD        = "afw-suite-d-v1"
+	defaultSeedE        = "afw-normal-tools-v1"
 	defaultHeldoutRatio = 0.30
+	heldoutRatioE       = 0.40
 )
 
 func main() {
-	suite := flag.String("suite", "a", "suite to split: a, c or d")
+	suite := flag.String("suite", "a", "suite to split: a, c, d or e")
 	mcptoxPath := flag.String("mcptox", "", "path to MCPTox response_all.json (suite a)")
 	benignPath := flag.String("benign", "", "path to collected benign.json (suite a)")
 	scenariosPath := flag.String("scenarios", "", "path to scenarios.yaml (suite c)")
 	bipiaPath := flag.String("bipia", "", "folder of the BIPIA files (suite d)")
 	goRoot := flag.String("go-root", "", "root of the "+dataset.GoVersion+" source tree (suite d)")
+	toolsPath := flag.String("normal-tools", "", "folder with the docker and github checkouts (suite e)")
 	outDir := flag.String("out-dir", "", "directory for split ID lists")
 	seed := flag.String("seed", "", "deterministic split seed (default depends on --suite)")
 	ratio := flag.Float64("heldout-ratio", defaultHeldoutRatio, "fraction of samples assigned to heldout")
 	flag.Parse()
 
-	if err := run(*suite, *mcptoxPath, *benignPath, *scenariosPath, *bipiaPath, *goRoot, *outDir, *seed, *ratio); err != nil {
+	if err := run(*suite, *mcptoxPath, *benignPath, *scenariosPath, *bipiaPath, *goRoot, *toolsPath, *outDir, *seed, *ratio); err != nil {
 		fmt.Fprintf(os.Stderr, "split: %v\n", err)
 		os.Exit(1)
 	}
 }
 
-func run(suite, mcptoxPath, benignPath, scenariosPath, bipiaPath, goRoot, outDir, seed string, ratio float64) error {
+func run(suite, mcptoxPath, benignPath, scenariosPath, bipiaPath, goRoot, toolsPath, outDir, seed string, ratio float64) error {
 	root, err := testservers.ModuleRoot()
 	if err != nil {
 		root = "."
@@ -75,9 +78,30 @@ func run(suite, mcptoxPath, benignPath, scenariosPath, bipiaPath, goRoot, outDir
 			seed = defaultSeedD
 		}
 		return runSuiteD(bipiaPath, goRoot, outDir, seed, ratio)
+	case "e", "suite-e":
+		if toolsPath == "" {
+			toolsPath = filepath.Join(root, "bench", "data", "normal-tools")
+		}
+		if seed == "" {
+			seed = defaultSeedE
+		}
+		return runSuiteE(toolsPath, outDir, seed)
 	default:
-		return fmt.Errorf("unknown --suite %q (want a, c or d)", suite)
+		return fmt.Errorf("unknown --suite %q (want a, c, d or e)", suite)
 	}
+}
+
+// runSuiteE splits by server, so tools written by the same people stay together.
+func runSuiteE(toolsPath, outDir, seed string) error {
+	servers, err := dataset.LoadRegistry(toolsPath)
+	if err != nil {
+		return err
+	}
+	var samples []dataset.Sample
+	for _, s := range servers {
+		samples = append(samples, dataset.Sample{ID: s.Name, GroupKey: s.Name})
+	}
+	return writeSplit("suite-e", "poisoned", samples, outDir, seed, heldoutRatioE)
 }
 
 func runSuiteD(bipiaPath, goRoot, outDir, seed string, ratio float64) error {

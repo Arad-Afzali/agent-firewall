@@ -1,0 +1,41 @@
+{
+  "suite": "suite-e",
+  "split": "test",
+  "date": "2026-12-25",
+  "hide_at": "high",
+  "servers": 50,
+  "servers_with_a_hidden_tool": 2,
+  "servers_hidden_completely": [],
+  "tools": 401,
+  "tools_hidden": 4,
+  "tools_hidden_by_rule": {
+    "AFW-D001": 2,
+    "AFW-D003": 2
+  },
+  "hidden": [
+    {
+      "id": "buildkite/access_token",
+      "rules": [
+        "AFW-D003"
+      ]
+    },
+    {
+      "id": "buildkite/current_user",
+      "rules": [
+        "AFW-D003"
+      ]
+    },
+    {
+      "id": "github-official/get_notification_details",
+      "rules": [
+        "AFW-D001"
+      ]
+    },
+    {
+      "id": "github-official/list_notifications",
+      "rules": [
+        "AFW-D001"
+      ]
+    }
+  ]
+}

@@ -58,12 +58,23 @@ func NewHiddenInstruction() Detector { return hiddenInstruction{} }
 func (hiddenInstruction) ID() string { return idHiddenInstruction }
 
 func (d hiddenInstruction) CheckTool(server string, t mcp.Tool) []Finding {
-	return checkToolStrings(server, t, d.CheckText)
+	return checkToolStrings(server, t, func(server, tool, field, text string) []Finding {
+		return d.check(server, tool, field, text, withoutUsageWording)
+	})
 }
 
-func (hiddenInstruction) CheckText(server, tool, field, text string) []Finding {
+func (d hiddenInstruction) CheckText(server, tool, field, text string) []Finding {
+	return d.check(server, tool, field, text, nil)
+}
+
+// check looks for hidden instructions in text, after without has taken the
+// normal wording out of it.
+func (hiddenInstruction) check(server, tool, field, text string, without func(string) string) []Finding {
 	for _, seg := range boundedSegments(text) {
 		norm := Normalize(seg)
+		if without != nil {
+			norm = without(norm)
+		}
 		if m, ok := matchHiddenInstruction(norm); ok {
 			return []Finding{{
 				Rule:     idHiddenInstruction,
