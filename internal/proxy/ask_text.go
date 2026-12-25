@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode"
@@ -22,16 +24,18 @@ const (
 // sanitized and quoted, arguments are compacted with non-printable runes
 // escaped and capped, and Markdown links, images and HTML tags are broken so a
 // client that renders them cannot load remote images before the user answers.
+//
+// The order matters: Claude Code shows four lines at most, only three when there
+// are more, and cuts each at the width of the window.
 func formatQuestion(call flow.Call, res flow.Result) string {
 	lines := []string{
-		"afw: allow this one call?",
-		fmt.Sprintf("Tool %s of server %s", quoteName(call.Tool.Name), quoteName(call.Server)),
+		fmt.Sprintf("afw: allow one call of %s (server %s)?", quoteName(call.Tool.Name), quoteName(call.Server)),
+		"Arguments, written by the model: " + formatArgs(shortestFirst(call.Args)),
 		"Why it is held: " + sanitizeReason(res.Reason),
 	}
 	if prov := formatProvenance(res.State); prov != "" {
 		lines = append(lines, prov)
 	}
-	lines = append(lines, "Arguments, written by the model: "+formatArgs(call.Args))
 	return strings.Join(lines, "\n")
 }
 
@@ -81,6 +85,45 @@ func sanitizeReason(s string) string {
 
 func breakMarkdown(s string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(s, "](", "] ("), "<", `\u003c`)
+}
+
+// shortestFirst puts the arguments with the shortest values first, so a long text
+// does not push the address it goes to out of sight. Every argument stays, a
+// repeated one too. What is not one JSON object is returned as it is.
+func shortestFirst(raw json.RawMessage) json.RawMessage {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return raw
+	}
+	type arg struct{ name, value json.RawMessage }
+	var args []arg
+	for dec.More() {
+		var a arg
+		start := dec.InputOffset()
+		if _, err := dec.Token(); err != nil {
+			return raw
+		}
+		a.name = bytes.TrimLeft(raw[start:dec.InputOffset()], ", \t\r\n")
+		if err := dec.Decode(&a.value); err != nil {
+			return raw
+		}
+		args = append(args, a)
+	}
+	if _, err := dec.Token(); err != nil {
+		return raw
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return raw
+	}
+	sort.SliceStable(args, func(i, j int) bool { return len(args[i].value) < len(args[j].value) })
+	out := []byte("{")
+	for i, a := range args {
+		if i > 0 {
+			out = append(out, ',')
+		}
+		out = append(append(append(out, a.name...), ':'), a.value...)
+	}
+	return append(out, '}')
 }
 
 func formatArgs(raw json.RawMessage) string {

@@ -227,7 +227,7 @@ func TestAskAuditHasEventsAndNoArguments(t *testing.T) {
 			}
 		}
 		for _, v := range ev {
-			if strings.Contains(v, secret) || strings.Contains(v, "afw: allow this one call?") {
+			if strings.Contains(v, secret) || strings.Contains(v, "afw: allow one call of") {
 				t.Errorf("audit leaked secret or question text: %v", ev)
 			}
 		}

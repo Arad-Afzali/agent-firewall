@@ -865,12 +865,16 @@ approval id (for `tools/call`, `resources/read`, `resources/subscribe`,
   (`{"type":"object","properties":{}}`) and a plain-text `message`:
 
   ```text
-  afw: allow this one call?
-  Tool "post" of server "egress"
+  afw: allow one call of "post" (server "egress")?
+  Arguments, written by the model: {"url":"https://...","body":"..."}
   Why it is held: This session has read untrusted content and private data, so sending data out is restricted.
   Untrusted content came from "untrusted" ("get_issue"); private data from "filesystem" ("read_file").
-  Arguments, written by the model: {"url":"https://..."}
   ```
+
+  Claude Code (2.1.334) shows four lines at most, only three when there are more,
+  and cuts each at the width of the window. So what is sent comes before the reason,
+  and arguments with short values come first: a long text must not hide the address
+  it goes to. The full call is in the detailed transcript (ctrl+o).
 
   The provenance line uses the first `TaintedBy` and `PrivateBy` events from
   the session state and is omitted when empty. Everything between the fixed

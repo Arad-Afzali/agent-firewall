@@ -90,7 +90,7 @@ func TestAskResultAcceptAndReplyFlow(t *testing.T) {
 	if !ok || req.Method != "elicitation/create" || req.Params.Mode != "form" {
 		t.Fatalf("inputRequests.afw = %+v", req)
 	}
-	if !strings.Contains(req.Params.Message, `Tool "post" of server "egress"`) {
+	if !strings.Contains(req.Params.Message, `allow one call of "post" (server "egress")?`) {
 		t.Errorf("question text = %q", req.Params.Message)
 	}
 
@@ -145,7 +145,7 @@ func TestAskResultAcceptAndReplyFlow(t *testing.T) {
 	for _, ev := range r.events() {
 		for _, v := range ev {
 			if strings.Contains(v, ir.RequestState) || strings.Contains(v, ir2.RequestState) ||
-				strings.Contains(v, "afw: allow this one call?") || strings.Contains(v, "secret-payload") {
+				strings.Contains(v, "afw: allow one call of") || strings.Contains(v, "secret-payload") {
 				t.Errorf("audit leaked state, question or args: %v", ev)
 			}
 		}

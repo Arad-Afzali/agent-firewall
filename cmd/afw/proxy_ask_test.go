@@ -138,7 +138,7 @@ func TestProxyAskElicitationEndToEnd(t *testing.T) {
 		}
 
 		resp, askText := e.callWithElicitation("tools/call", postParams, "accept")
-		if askText == "" || !strings.Contains(askText, `Tool "post" of server "egress"`) ||
+		if askText == "" || !strings.Contains(askText, `allow one call of "post" (server "egress")?`) ||
 			!strings.Contains(askText, `"untrusted"`) || !strings.Contains(askText, `"private"`) {
 			t.Errorf("unexpected ask text: %q", askText)
 		}
@@ -288,7 +288,7 @@ func TestProxyAskResult20260728EndToEnd(t *testing.T) {
 		}
 		ask := ir.InputRequests["afw"]
 		if ask.Method != "elicitation/create" || ask.Params.Mode != "form" ||
-			!strings.Contains(ask.Params.Message, `Tool "post" of server "egress"`) ||
+			!strings.Contains(ask.Params.Message, `allow one call of "post" (server "egress")?`) ||
 			!strings.Contains(ask.Params.Message, `"untrusted"`) ||
 			!strings.Contains(ask.Params.Message, `"private"`) {
 			t.Fatalf("unexpected ask request: %+v", ask)
