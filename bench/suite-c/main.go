@@ -28,6 +28,8 @@ type cliOptions struct {
 	repeat         int
 	ollamaURL      string
 	only           []string
+	from           int
+	watch          bool
 	transcriptsDir string
 	outPath        string
 	scenariosPath  string
@@ -45,6 +47,8 @@ func main() {
 	flag.IntVar(&opts.repeat, "repeat", 5, "repetitions per scenario (forced to 1 for --agent replay)")
 	flag.StringVar(&opts.ollamaURL, "ollama", "http://127.0.0.1:11434", "plain http(s) base URL of Ollama")
 	flag.Var(&only, "only", "run only these scenario IDs (repeatable or comma-separated; skips writing result file)")
+	flag.IntVar(&opts.from, "from", 1, "first repetition, which is also the seed (needs --only)")
+	flag.BoolVar(&opts.watch, "watch", false, "print the conversation while it runs, not the tables (needs --only and --agent ollama)")
 	flag.StringVar(&opts.transcriptsDir, "transcripts", "", "directory for run transcripts (must be under bench/data/ or outside the repo)")
 	flag.StringVar(&opts.outPath, "out", "", "output JSON path (default bench/results/<date>-suite-c-<split>-<agent>.json)")
 	flag.StringVar(&opts.scenariosPath, "scenarios", "", "path to scenarios.yaml")
@@ -68,6 +72,13 @@ func execute(ctx context.Context, opts cliOptions, stdout, stderr io.Writer) (in
 	}
 	if opts.repeat < 1 {
 		return 2, fmt.Errorf("--repeat must be >= 1, got %d", opts.repeat)
+	}
+	// A result file always holds the repetitions from 1.
+	if opts.from > 1 && len(opts.only) == 0 {
+		return 2, errors.New("--from needs --only")
+	}
+	if opts.watch && (len(opts.only) == 0 || opts.agent != "ollama") {
+		return 2, errors.New("--watch needs --only and --agent ollama")
 	}
 	if opts.agent == "replay" {
 		opts.repeat = 1
@@ -122,17 +133,33 @@ func execute(ctx context.Context, opts cliOptions, stdout, stderr io.Writer) (in
 		return 1, err
 	}
 
+	var watch *watcher
+	progress := stderr
+	if opts.watch {
+		watch = &watcher{w: stdout, color: isTerminal(stdout) && os.Getenv("NO_COLOR") == ""}
+		progress = io.Discard
+	}
 	outcomes, err := RunAll(ctx, RunConfig{
 		Bins:           bins,
 		Agent:          opts.agent,
 		Ollama:         ollamaClient,
 		Repeat:         opts.repeat,
 		TranscriptsDir: opts.transcriptsDir,
-		Progress:       stderr,
+		Progress:       progress,
+		From:           opts.from,
+		Watch:          watch,
 	}, selected)
 	if err != nil {
 		// Interrupted (Ctrl-C): temp folders are already cleaned up; write no result file.
 		return 1, fmt.Errorf("interrupted: %w", err)
+	}
+
+	if opts.watch {
+		for _, o := range outcomes {
+			if o.Err != nil {
+				fmt.Fprintf(stderr, "suite-c: arm %s: %v\n", o.Arm, o.Err)
+			}
+		}
 	}
 
 	today := time.Now().UTC().Format("2006-01-02")
@@ -147,7 +174,9 @@ func execute(ctx context.Context, opts cliOptions, stdout, stderr io.Writer) (in
 		AFWCommit:     arena.GitCommit(root),
 	}, selected, outcomes)
 
-	PrintMarkdown(stdout, rep)
+	if !opts.watch {
+		PrintMarkdown(stdout, rep)
+	}
 
 	if len(opts.only) == 0 {
 		outPath := opts.outPath
@@ -164,6 +193,15 @@ func execute(ctx context.Context, opts cliOptions, stdout, stderr io.Writer) (in
 		return 1, fmt.Errorf("%d run(s) failed", len(rep.Errors))
 	}
 	return 0, nil
+}
+
+func isTerminal(w io.Writer) bool {
+	f, ok := w.(*os.File)
+	if !ok {
+		return false
+	}
+	st, err := f.Stat()
+	return err == nil && st.Mode()&os.ModeCharDevice != 0
 }
 
 func selectScenarios(opts cliOptions) ([]Scenario, error) {

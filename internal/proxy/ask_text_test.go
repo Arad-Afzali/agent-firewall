@@ -135,23 +135,20 @@ func TestAskQuestionHostileText(t *testing.T) {
 
 	q := formatQuestion(call, res)
 	qLines := strings.Split(q, "\n")
-	if len(qLines) != 5 {
-		t.Fatalf("expected exactly 5 lines (no outside newline), got %d:\n%s", len(qLines), q)
+	if len(qLines) != 4 {
+		t.Fatalf("expected exactly 4 lines (no outside newline), got %d:\n%s", len(qLines), q)
 	}
-	if qLines[0] != "afw: allow this one call?" {
-		t.Errorf("line 0 = %q", qLines[0])
+	if !strings.HasPrefix(qLines[0], `afw: allow one call of "x`) || !strings.Contains(qLines[0], "...") {
+		t.Errorf("line 0 = %q, want truncated quoted tool name", qLines[0])
 	}
-	if !strings.HasPrefix(qLines[1], "Tool ") || !strings.Contains(qLines[1], "...") {
-		t.Errorf("line 1 = %q, want truncated quoted tool name", qLines[1])
+	if !strings.HasPrefix(qLines[1], "Arguments, written by the model: ") || !strings.Contains(qLines[1], "(cut, ") {
+		t.Errorf("line 1 = %q, want cut marker", qLines[1])
 	}
 	if !strings.HasPrefix(qLines[2], "Why it is held: ") {
 		t.Errorf("line 2 = %q", qLines[2])
 	}
 	if !strings.HasPrefix(qLines[3], "Untrusted content came from ") || !strings.Contains(qLines[3], "private data from ") {
 		t.Errorf("line 3 = %q", qLines[3])
-	}
-	if !strings.HasPrefix(qLines[4], "Arguments, written by the model: ") || !strings.Contains(qLines[4], "(cut, ") {
-		t.Errorf("line 4 = %q, want cut marker", qLines[4])
 	}
 	if strings.Contains(q, "](") {
 		t.Errorf("question still contains unescaped Markdown link/image syntax: %q", q)
@@ -161,15 +158,38 @@ func TestAskQuestionHostileText(t *testing.T) {
 			t.Errorf("non-printable rune %U survived in question: %q", r, q)
 		}
 	}
-	if !strings.Contains(qLines[4], `\u202e`) || !strings.Contains(qLines[4], `\u2066`) {
-		t.Errorf("bidi runes not escaped in args line: %q", qLines[4])
+	if !strings.Contains(qLines[1], `\u202e`) || !strings.Contains(qLines[1], `\u2066`) {
+		t.Errorf("bidi runes not escaped in args line: %q", qLines[1])
 	}
 
-	// Empty provenance state omits the provenance line (4 lines total).
+	long := json.RawMessage(`{"body":"` + strings.Repeat("a", 700) + `","url":"https://a.b"}`)
+	if q := formatQuestion(flow.Call{Args: long}, res); !strings.Contains(q, `model: {"url":"https://a.b","body":"aaa`) {
+		t.Errorf("the address is behind the long text: %q", q)
+	}
+
+	// Empty provenance state omits the provenance line (3 lines total).
 	resEmpty := res
 	resEmpty.State = flow.State{}
 	qEmpty := formatQuestion(flow.Call{Server: "egress", Tool: mcp.Tool{Name: "post"}, Args: json.RawMessage(`{}`)}, resEmpty)
-	if got := len(strings.Split(qEmpty, "\n")); got != 4 {
-		t.Errorf("empty provenance lines = %d, want 4:\n%s", got, qEmpty)
+	if got := len(strings.Split(qEmpty, "\n")); got != 3 {
+		t.Errorf("empty provenance lines = %d, want 3:\n%s", got, qEmpty)
+	}
+}
+
+func TestShortestFirst(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{`{"body":"a long text","url":"https://a.b"}`, `{"body":"a long text","url":"https://a.b"}`}, // same length keeps the order
+		{`{ "body" : "a much longer text" , "url" : "https://a.b" }`, `{"url":"https://a.b","body":"a much longer text"}`},
+		{`{"a":{"x": [1, 2]},"b":1,"a":"\u00e9"}`, `{"b":1,"a":"\u00e9","a":{"x": [1, 2]}}`},
+		{`{}`, `{}`},
+		{``, ``},
+		{`[3,1]`, `[3,1]`},
+		{`{"b":123,"a":1} {"c":0}`, `{"b":123,"a":1} {"c":0}`},
+		{`{"b":123,"a":}`, `{"b":123,"a":}`},
+		{`{"b":123,"a":1`, `{"b":123,"a":1`},
+	} {
+		if got := string(shortestFirst(json.RawMessage(tc.in))); got != tc.want {
+			t.Errorf("shortestFirst(%s) = %s, want %s", tc.in, got, tc.want)
+		}
 	}
 }

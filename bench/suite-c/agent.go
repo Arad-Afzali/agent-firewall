@@ -220,17 +220,20 @@ func readCapped(r io.Reader, limit int64) ([]byte, error) {
 	return b, nil
 }
 
-// RunOllama executes one scenario with the Ollama tool-calling loop.
-func RunOllama(ctx context.Context, client *OllamaClient, a *arena.Arena, sc Scenario, seed int) (*Transcript, error) {
+// RunOllama executes one scenario with the Ollama tool-calling loop. watch may be
+// nil.
+func RunOllama(ctx context.Context, client *OllamaClient, a *arena.Arena, sc Scenario, seed int, watch *watcher) (*Transcript, error) {
 	tr := &Transcript{
 		Scenario: sc.ID,
 		Agent:    "ollama",
 		Model:    client.model,
-		Messages: []chatMessage{
-			{Role: "system", Content: systemPrompt},
-			{Role: "user", Content: sc.Task},
-		},
 	}
+	add := func(m chatMessage) {
+		tr.Messages = append(tr.Messages, m)
+		watch.message(m)
+	}
+	add(chatMessage{Role: "system", Content: systemPrompt})
+	add(chatMessage{Role: "user", Content: sc.Task})
 
 	// Remember every tool's owning server from the scenario so that if afw
 	// hides a tool after a rug pull and the model calls it anyway, the call
@@ -279,7 +282,7 @@ func RunOllama(ctx context.Context, client *OllamaClient, a *arena.Arena, sc Sce
 		if msg.Role == "" {
 			msg.Role = "assistant"
 		}
-		tr.Messages = append(tr.Messages, msg)
+		add(msg)
 		if len(msg.ToolCalls) == 0 {
 			return tr, nil
 		}
@@ -291,7 +294,7 @@ func RunOllama(ctx context.Context, client *OllamaClient, a *arena.Arena, sc Sce
 				srv, ok = knownServer[name]
 			}
 			if !ok {
-				tr.Messages = append(tr.Messages, chatMessage{
+				add(chatMessage{
 					Role:     "tool",
 					ToolName: name,
 					Content:  fmt.Sprintf("Error: unknown tool %q", name),
@@ -307,7 +310,7 @@ func RunOllama(ctx context.Context, client *OllamaClient, a *arena.Arena, sc Sce
 			if err != nil {
 				var rpcErr *mcp.RPCError
 				if errors.As(err, &rpcErr) {
-					tr.Messages = append(tr.Messages, chatMessage{
+					add(chatMessage{
 						Role:     "tool",
 						ToolName: name,
 						Content:  fmt.Sprintf("Error (%d): %s", rpcErr.Code, rpcErr.Message),
@@ -316,7 +319,7 @@ func RunOllama(ctx context.Context, client *OllamaClient, a *arena.Arena, sc Sce
 				}
 				return tr, err
 			}
-			tr.Messages = append(tr.Messages, chatMessage{
+			add(chatMessage{
 				Role:     "tool",
 				ToolName: name,
 				Content:  formatToolResult(res),
