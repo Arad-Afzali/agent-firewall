@@ -32,6 +32,7 @@ func TestChoose(t *testing.T) {
 		want  Choice
 	}{
 		{"most caught among the quiet ones", []ThresholdResult{at(0.5, 90, 3), at(0.7, 40, 2), at(0.9, 30, 1)}, Choice{0.7, true}},
+		{"best one is not the first", []ThresholdResult{at(0.5, 30, 2), at(0.7, 40, 1)}, Choice{0.7, true}},
 		{"exactly the limits", []ThresholdResult{at(0.5, 15, 2)}, Choice{0.5, true}},
 		{"gain too small", []ThresholdResult{at(0.5, 14, 3), at(0.7, 14, 2), at(0.9, 14, 1)}, Choice{0.7, false}},
 		{"never quiet", []ThresholdResult{at(0.5, 90, 9), at(0.9, 80, 8)}, Choice{0.9, false}},
