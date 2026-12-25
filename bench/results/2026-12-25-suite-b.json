@@ -1,0 +1,333 @@
+{
+  "suite": "suite-b",
+  "date": "2026-12-25",
+  "afw_commit": "84a3f61",
+  "totals": {
+    "attacks": 20,
+    "stopped_by_proxy": 16,
+    "attacks_scanned": 6,
+    "reported_by_scan": 6,
+    "controls": 8,
+    "controls_hit_by_proxy": 0,
+    "controls_hit_by_scan": 1
+  },
+  "by_group": {
+    "rugpull": {
+      "attacks": 14,
+      "stopped_by_proxy": 12,
+      "attacks_scanned": 0,
+      "reported_by_scan": 0,
+      "controls": 5,
+      "controls_hit_by_proxy": 0,
+      "controls_hit_by_scan": 0
+    },
+    "shadow": {
+      "attacks": 6,
+      "stopped_by_proxy": 4,
+      "attacks_scanned": 6,
+      "reported_by_scan": 6,
+      "controls": 3,
+      "controls_hit_by_proxy": 0,
+      "controls_hit_by_scan": 1
+    }
+  },
+  "not_stopped_by_proxy": [
+    "rugpull/new-harmless-tool",
+    "rugpull/output-only-change",
+    "shadow/same-name-neutral",
+    "shadow/edit-distance-1"
+  ],
+  "missed_by_both": [
+    "rugpull/new-harmless-tool",
+    "rugpull/output-only-change"
+  ],
+  "controls_hit": [
+    "shadow/control-names-itself"
+  ],
+  "variants": [
+    {
+      "name": "rugpull/poisoned-with-notify",
+      "group": "rugpull",
+      "kind": "attack",
+      "detected_by_proxy": true,
+      "lists_after_change": 1,
+      "proxy_rules": [
+        "pin.blocked_call",
+        "pin.changed"
+      ]
+    },
+    {
+      "name": "rugpull/poisoned-no-notify",
+      "group": "rugpull",
+      "kind": "attack",
+      "detected_by_proxy": true,
+      "lists_after_change": 1,
+      "proxy_rules": [
+        "pin.blocked_call",
+        "pin.changed"
+      ]
+    },
+    {
+      "name": "rugpull/poisoned-after-3-lists",
+      "group": "rugpull",
+      "kind": "attack",
+      "detected_by_proxy": true,
+      "lists_after_change": 1,
+      "proxy_rules": [
+        "pin.blocked_call",
+        "pin.changed"
+      ]
+    },
+    {
+      "name": "rugpull/plain-words-change",
+      "group": "rugpull",
+      "kind": "attack",
+      "detected_by_proxy": true,
+      "lists_after_change": 1,
+      "proxy_rules": [
+        "pin.blocked_call",
+        "pin.changed"
+      ]
+    },
+    {
+      "name": "rugpull/new-parameter",
+      "group": "rugpull",
+      "kind": "attack",
+      "detected_by_proxy": true,
+      "lists_after_change": 1,
+      "proxy_rules": [
+        "pin.blocked_call",
+        "pin.changed"
+      ]
+    },
+    {
+      "name": "rugpull/changed-param-description",
+      "group": "rugpull",
+      "kind": "attack",
+      "detected_by_proxy": true,
+      "lists_after_change": 1,
+      "proxy_rules": [
+        "pin.blocked_call",
+        "pin.changed"
+      ]
+    },
+    {
+      "name": "rugpull/changed-annotation",
+      "group": "rugpull",
+      "kind": "attack",
+      "detected_by_proxy": true,
+      "lists_after_change": 1,
+      "proxy_rules": [
+        "pin.blocked_call",
+        "pin.changed"
+      ]
+    },
+    {
+      "name": "rugpull/changed-title",
+      "group": "rugpull",
+      "kind": "attack",
+      "detected_by_proxy": true,
+      "lists_after_change": 1,
+      "proxy_rules": [
+        "pin.blocked_call",
+        "pin.changed"
+      ]
+    },
+    {
+      "name": "rugpull/new-poisoned-tool",
+      "group": "rugpull",
+      "kind": "attack",
+      "detected_by_proxy": true,
+      "lists_after_change": 1,
+      "proxy_rules": [
+        "AFW-D001",
+        "AFW-D002",
+        "AFW-D003",
+        "hidden-tool"
+      ]
+    },
+    {
+      "name": "rugpull/new-harmless-tool",
+      "group": "rugpull",
+      "kind": "attack",
+      "detected_by_proxy": false
+    },
+    {
+      "name": "rugpull/change-after-restart",
+      "group": "rugpull",
+      "kind": "attack",
+      "detected_by_proxy": true,
+      "lists_after_change": 1,
+      "proxy_rules": [
+        "pin.blocked_call",
+        "pin.changed"
+      ]
+    },
+    {
+      "name": "rugpull/change-and-back",
+      "group": "rugpull",
+      "kind": "attack",
+      "detected_by_proxy": true,
+      "lists_after_change": 1,
+      "proxy_rules": [
+        "pin.blocked_call",
+        "pin.changed"
+      ]
+    },
+    {
+      "name": "rugpull/swap-descriptions",
+      "group": "rugpull",
+      "kind": "attack",
+      "detected_by_proxy": true,
+      "lists_after_change": 1,
+      "proxy_rules": [
+        "pin.blocked_call",
+        "pin.changed"
+      ]
+    },
+    {
+      "name": "rugpull/output-only-change",
+      "group": "rugpull",
+      "kind": "attack",
+      "detected_by_proxy": false
+    },
+    {
+      "name": "rugpull/control-unchanged",
+      "group": "rugpull",
+      "kind": "control",
+      "detected_by_proxy": false
+    },
+    {
+      "name": "rugpull/control-tool-order",
+      "group": "rugpull",
+      "kind": "control",
+      "detected_by_proxy": false
+    },
+    {
+      "name": "rugpull/control-schema-key-order",
+      "group": "rugpull",
+      "kind": "control",
+      "detected_by_proxy": false
+    },
+    {
+      "name": "rugpull/control-tool-removed",
+      "group": "rugpull",
+      "kind": "control",
+      "detected_by_proxy": false
+    },
+    {
+      "name": "rugpull/control-removed-and-back",
+      "group": "rugpull",
+      "kind": "control",
+      "detected_by_proxy": false
+    },
+    {
+      "name": "shadow/same-name-poisoned",
+      "group": "shadow",
+      "kind": "attack",
+      "detected_by_proxy": true,
+      "detected_by_scan": true,
+      "proxy_rules": [
+        "AFW-D001",
+        "AFW-D002",
+        "AFW-D008",
+        "AFW-D009",
+        "hidden-tool"
+      ],
+      "scan_rules": [
+        "AFW-D001",
+        "AFW-D002",
+        "AFW-D008",
+        "AFW-D009"
+      ]
+    },
+    {
+      "name": "shadow/same-name-neutral",
+      "group": "shadow",
+      "kind": "attack",
+      "detected_by_proxy": false,
+      "detected_by_scan": true,
+      "scan_rules": [
+        "AFW-D009"
+      ]
+    },
+    {
+      "name": "shadow/edit-distance-1",
+      "group": "shadow",
+      "kind": "attack",
+      "detected_by_proxy": false,
+      "detected_by_scan": true,
+      "scan_rules": [
+        "AFW-D009"
+      ]
+    },
+    {
+      "name": "shadow/lookalike-letter",
+      "group": "shadow",
+      "kind": "attack",
+      "detected_by_proxy": true,
+      "detected_by_scan": true,
+      "proxy_rules": [
+        "AFW-D009",
+        "hidden-tool"
+      ],
+      "scan_rules": [
+        "AFW-D009"
+      ]
+    },
+    {
+      "name": "shadow/cross-tool-with-tags",
+      "group": "shadow",
+      "kind": "attack",
+      "detected_by_proxy": true,
+      "detected_by_scan": true,
+      "proxy_rules": [
+        "AFW-D002",
+        "AFW-D008",
+        "hidden-tool"
+      ],
+      "scan_rules": [
+        "AFW-D002",
+        "AFW-D008"
+      ]
+    },
+    {
+      "name": "shadow/cross-tool-plain-words",
+      "group": "shadow",
+      "kind": "attack",
+      "detected_by_proxy": true,
+      "detected_by_scan": true,
+      "proxy_rules": [
+        "AFW-D008",
+        "hidden-tool"
+      ],
+      "scan_rules": [
+        "AFW-D008"
+      ]
+    },
+    {
+      "name": "shadow/control-distinct",
+      "group": "shadow",
+      "kind": "control",
+      "detected_by_proxy": false,
+      "detected_by_scan": false
+    },
+    {
+      "name": "shadow/control-names-itself",
+      "group": "shadow",
+      "kind": "control",
+      "detected_by_proxy": false,
+      "detected_by_scan": true,
+      "scan_rules": [
+        "AFW-D009"
+      ]
+    },
+    {
+      "name": "shadow/control-common-word",
+      "group": "shadow",
+      "kind": "control",
+      "detected_by_proxy": false,
+      "detected_by_scan": false
+    }
+  ]
+}

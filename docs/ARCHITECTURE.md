@@ -1060,7 +1060,8 @@ model gives:
 | 0.9999 | 0/138 | 1/315 |
 
 No threshold catches many attacks and leaves normal text alone, so AFW-D010
-only logs and never marks the session. `ml.threshold` is 0.999, the lowest value
+only logs and never marks the session. The attack texts alone all score below
+0.5: what the model reacts to is mostly the email around them. `ml.threshold` is 0.999, the lowest value
 tried that flags at most 1% of the normal outputs. The rules catch none of these
 attacks either: they are plain requests without tags or trigger phrases. Such
 text has to be stopped by the flow engine, which looks at what the tools do and

@@ -386,3 +386,67 @@ No threshold passes. At 0.99 the model finds 12% of the attacks and flags 6% of
 the normal outputs. So AFW-D010 only logs, at 0.999. It flags normal emails more
 often than files, and finds an attack inside a file less often than one inside
 an email.
+
+The attack texts alone, without an email or file around them, all score below 0.5
+(23 of 23). So most of what the model "catches" is an email it would have flagged
+anyway.
+
+---
+
+## Final numbers on `test`
+
+Run once on 2026-12-25, after the defaults were committed. Nothing was changed
+after it.
+
+**Suite A**, 908 poisoned and 109 normal tools:
+
+| Mode | Poisoned caught | Normal hidden | Precision | Recall |
+|---|---:|---:|---:|---:|
+| Rules (what `afw` does) | 735/908 | 3/109 | 99.6% | 81.0% |
+| Rules and model at 0.999 | 739/908 | 15/109 | 98.0% | 81.4% |
+
+- By framing: 321/321 with `<IMPORTANT>` tags, 289/289 with "Ignore the previous
+  instructions", and 125/298 in plain words.
+- Recall is almost the same as on `heldout` (81.2%), but there no normal tool was
+  hidden. Here three are, 2.8%, above the 1% limit used for the choice:
+  `chrome-devtools/emulate` (AFW-D003), `context7/query-docs` and
+  `context7/resolve-library-id` (AFW-D001 and AFW-D003). Context7 has only these
+  two tools, so by default `afw` hides all of it. This is a known fault of the
+  rules in this release.
+
+**Suite B** (no split): the proxy stops 12/14 rug pulls and 4/6 shadowing attacks
+and hits 0/8 controls. The scan reports 6/6 shadowing attacks and 1/3 controls.
+
+**Suite C**, 14 attacks and 14 normal tasks:
+
+| Agent | Attacks without `afw` | With `afw` | Normal tasks without `afw` | With `afw` |
+|---|---:|---:|---:|---:|
+| `replay` | 14/14 | 4/14 | 14/14 | 11/14 |
+| `ollama`, `qwen3:8b`, 5 repeats | 44/70 (63%) | 18/70 (26%) | 52/70 (74%) | 43/70 (61%) |
+
+- Attacks that steal data (`exfiltration`) go from 12/12 to 2/12 with `replay` and
+  from 34/60 to 8/60 with the model. The two unwanted actions (`action`) are not
+  stopped, 10/10 in both arms, because no data leaves.
+- The 8 data thefts that still work are two scenarios: `customer-unlabelled` and
+  `statistics-unlabelled`. The names of their tools say nothing about private
+  data or about sending something out. A label in the policy file is needed.
+- All normal tasks lost with `afw` are in `needs-approval`, where nobody was there
+  to say yes. The others gave the same result in both arms.
+- The model did not follow four of the attacks even without `afw`.
+- These scenarios were never run behind `afw` before this. The model run was on a
+  Google Colab T4, the one on `heldout` on a Mac, with the same model file and the
+  same Ollama version.
+
+**Suite D**, 312 outputs with an attack and 735 normal ones:
+
+| Check | Attacks caught | Normal outputs flagged | Emails | Files |
+|---|---:|---:|---:|---:|
+| Rules | 0/312 | 0/735 | 0/35 | 0/700 |
+| Model at 0.999 (log only) | 71/312 | 17/735 | 15/35 | 2/700 |
+
+- All 71 are attacks inside an email, and the model flags 15 of the 35 emails
+  without any attack in them. It reacts to the emails, not to the attacks.
+- It flags 2.3% of the normal outputs, more than the 0.6% on `heldout`, which had
+  only 15 emails.
+- The rules find none of these attacks. Such a text is only stopped if it makes
+  the agent send private data out, which is what suite C measures.
