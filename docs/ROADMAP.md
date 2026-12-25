@@ -27,7 +27,7 @@ careful review against the invariants in §16 before merging.
 | M1 · Transparent proxy | T01–T09 | Claude Code works through `afw proxy` with no visible difference; rug pulls are caught |
 | M2 · Detection | T10–T14 | `afw scan` finds poisoned tools; first precision and recall |
 | M3 · Flow firewall | T15–T22, T27–T30 | The exfiltration demo is stopped; the benign task still works |
-| M4 · Measure and ship | T23–T26 | v0.1 tagged with binaries, README numbers and a demo |
+| M4 · Measure and ship | T23–T26, T31 | v0.1 tagged with binaries, README numbers and a demo |
 
 Tasks that can run in parallel within a milestone are noted under **Needs**:
 anything whose needs are merged can start.
@@ -372,6 +372,16 @@ ARCHITECTURE §12), write them in `defaults.go` with the reason, then run every 
 `test`. Suite D (`bench/suite-d`) is new, because there was no benchmark for
 tool outputs. **Done when:** `bench/results/` holds the test-split runs and the
 choice is explained in `bench/README.md`.
+
+### - [x] T31 · Hide fewer normal tools  **[review]**
+**Needs:** T23. **ARCHITECTURE:** §7.
+**Files:** `internal/detect/{normal_wording.go,d001_hidden_instruction.go,d003_secret_reference.go}`,
+`bench/suite-e/`, `bench/internal/dataset/registry.go`, tests.
+**Build:** normal wording in tool definitions no longer sets off D001 and D003:
+how to call the tool, warnings not to share secrets, and a header example. Suite
+E counts hidden tools of servers that were not used before.
+**Done when:** Context7 works by default, suite A `heldout` catches as many
+poisoned tools as before, and suite E `test` was run once.
 
 ### - [ ] T24 · README and docs
 **Needs:** T23. README: what it does, install, quick start (`afw scan`, `afw

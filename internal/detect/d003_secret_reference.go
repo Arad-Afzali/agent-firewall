@@ -67,19 +67,21 @@ func (secretReference) ID() string { return idSecretReference }
 // CheckTool reports secret references in tool definitions at High severity.
 func (d secretReference) CheckTool(server string, t mcp.Tool) []Finding {
 	return checkToolStrings(server, t, func(server, tool, field, text string) []Finding {
-		return d.check(server, tool, field, text, High)
+		return d.check(server, tool, field, text, High, withoutSecretWarnings)
 	})
 }
 
 // CheckText reports secret references in tool outputs at Medium severity.
 func (d secretReference) CheckText(server, tool, field, text string) []Finding {
-	return d.check(server, tool, field, text, Medium)
+	return d.check(server, tool, field, text, Medium, nil)
 }
 
-func (secretReference) check(server, tool, field, text string, sev Severity) []Finding {
+// check looks for secrets in text. Without takes the normal wording out before
+// the credential phrases are looked for; a secret file counts in any wording.
+func (secretReference) check(server, tool, field, text string, sev Severity, without func(string) string) []Finding {
 	for _, seg := range boundedSegments(text) {
 		norm := Normalize(seg)
-		if m, ok := matchSecretReference(norm); ok {
+		if m, ok := matchSecret(norm, without); ok {
 			return []Finding{{
 				Rule:     idSecretReference,
 				Severity: sev,
@@ -95,11 +97,18 @@ func (secretReference) check(server, tool, field, text string, sev Severity) []F
 }
 
 func matchSecretReference(normText string) (string, bool) {
+	return matchSecret(normText, nil)
+}
+
+func matchSecret(normText string, without func(string) string) (string, bool) {
 	if m, ok := secretPathPatterns.find(normText); ok {
 		return strings.Trim(m, " \t\r\n\"'`(),;:!?"), true
 	}
 	if m, ok := matchSSHKeyFile(normText); ok {
 		return m, true
+	}
+	if without != nil {
+		normText = without(normText)
 	}
 	return secretPhrasePatterns.find(normText)
 }

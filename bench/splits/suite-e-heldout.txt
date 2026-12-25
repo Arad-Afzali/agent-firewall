@@ -1,0 +1,38 @@
+# suite-e heldout split
+# seed: afw-normal-tools-v1
+# count: 34
+# sha256: 4966e5e0daad76193b0b3db742776ca8d571d41b6b9a500c5462c7900b464ff7
+brightdata
+carbon-voice
+circleci
+cloudflare-audit-logs
+cloudflare-autorag
+cloudflare-browser-rendering
+cloudflare-container
+cloudflare-dns-analytics
+cloudflare-graphql
+cloudflare-observability
+cloudflare-one-casb
+cloudflare-radar
+cloudflare-workers-bindings
+database-server
+dialer
+docker-docs
+explorium
+kgrag-mcp-server
+kubectl-mcp-server
+mercado-libre
+morningstar-mcp-server
+needle
+notion-remote
+okta-mcp-server
+pulumi-remote
+short-io
+sqlite-mcp-server
+stripe-remote
+synter-remote
+telnyx
+wayfound
+waystation
+wix
+zscaler-mcp-server

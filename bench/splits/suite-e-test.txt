@@ -1,0 +1,54 @@
+# suite-e test split
+# seed: afw-normal-tools-v1
+# count: 50
+# sha256: 8dd85ff64ad19cfdbadbee2e528a4331f73d22222e243302b3ba9df81868d1bd
+ais-fleet
+alfresco
+apify
+arm-mcp
+asana
+astro-docs
+atlassian-remote
+audioscrape
+buildkite
+close
+cloudflare-ai-gateway
+cloudflare-digital-experience-monitoring
+cloudflare-logpush
+cloudflare-workers-builds
+cylera-mcp-server
+dappier-remote
+dodo-payments
+dotnet-types-explorer
+excalidraw-remote
+firefly
+github-official
+globalping
+gmail-mcp
+grafbase
+granola-remote
+hubspot
+incident-io
+instant
+invideo
+keboola-mcp
+linear
+maestro-mcp-server
+mercado-pago
+microsoft-learn
+miro-remote
+monday
+neo4j
+octagon
+paypal
+polar-signals
+prisma-postgres
+ref
+rube
+scorecard
+sentry-remote
+simplechecklist
+sonarqube
+vectra-ai-rux-mcp-server
+webflow-remote
+zerodha-kite

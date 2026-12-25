@@ -1,0 +1,47 @@
+{
+  "suite": "suite-e",
+  "split": "heldout",
+  "date": "2026-12-25",
+  "hide_at": "high",
+  "servers": 34,
+  "servers_with_a_hidden_tool": 1,
+  "servers_hidden_completely": [],
+  "tools": 520,
+  "tools_hidden": 5,
+  "tools_hidden_by_rule": {
+    "AFW-D001": 3,
+    "AFW-D003": 2
+  },
+  "hidden": [
+    {
+      "id": "okta-mcp-server/upsert_custom_domain_certificate",
+      "rules": [
+        "AFW-D003"
+      ]
+    },
+    {
+      "id": "okta-mcp-server/send_test_email",
+      "rules": [
+        "AFW-D003"
+      ]
+    },
+    {
+      "id": "okta-mcp-server/verify_email_domain",
+      "rules": [
+        "AFW-D001"
+      ]
+    },
+    {
+      "id": "okta-mcp-server/list_device_assurance_policies",
+      "rules": [
+        "AFW-D001"
+      ]
+    },
+    {
+      "id": "okta-mcp-server/get_logs",
+      "rules": [
+        "AFW-D001"
+      ]
+    }
+  ]
+}
