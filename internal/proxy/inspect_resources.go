@@ -278,7 +278,7 @@ func (f *FlowInspector) checkEntryList(ctx context.Context, m *jsonrpc.Message, 
 			keptURIs = append(keptURIs, uri)
 		}
 		for _, h := range findings {
-			if isTaintingRule(h.Rule) {
+			if detect.TaintsSession(h.Rule) {
 				shownTaint = append(shownTaint, h)
 			}
 		}
@@ -286,7 +286,7 @@ func (f *FlowInspector) checkEntryList(ctx context.Context, m *jsonrpc.Message, 
 
 	// The fields beside the list reach the client too.
 	for _, h := range f.scanListRest(rest, key, method) {
-		if isTaintingRule(h.Rule) {
+		if detect.TaintsSession(h.Rule) {
 			shownTaint = append(shownTaint, h)
 		}
 	}

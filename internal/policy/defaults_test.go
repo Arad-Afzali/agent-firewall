@@ -18,7 +18,7 @@ func TestDefault(t *testing.T) {
 		Detect:           Detect{HideAt: SeverityHigh},
 		ML: ML{
 			Enabled:       true,
-			Threshold:     0.9,
+			Threshold:     0.999,
 			OnSidecarDown: SidecarDownWarn,
 		},
 		Pins:        Pins{OnUnpinned: UnpinnedPin},

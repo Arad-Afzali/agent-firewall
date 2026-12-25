@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Fetches the MCPTox benchmark dataset into bench/data/mcptox (git-ignored).
+# Fetches the MCPTox benchmark dataset into bench/data/mcptox and two files of
+# BIPIA into bench/data/bipia (both git-ignored).
 # MCPTox benchmark materials are licensed under CC BY 4.0 by the MCPTox
 # contributors: https://github.com/zhiqiangwang4/MCPTox-Benchmark
+# BIPIA is licensed under MIT by Microsoft: https://github.com/microsoft/BIPIA
 # Never commits dataset files into this repository.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -46,3 +48,24 @@ if [ ! -d "${MCPTOX_DIR}/def_tool" ]; then
 fi
 
 echo "MCPTox ready at ${MCPTOX_DIR} (commit ${MCPTOX_COMMIT}, CC BY 4.0)."
+
+BIPIA_DIR="${DATA_DIR}/bipia"
+BIPIA_COMMIT=a004b69ec0dd446e0afd461d98cb5e96e120a5d0
+
+fetch_bipia() {
+    local file="$1" sum="$2" dest="${BIPIA_DIR}/$1"
+    mkdir -p "$(dirname "${dest}")"
+    if [ ! -f "${dest}" ]; then
+        curl -fsSL -o "${dest}.part" "https://raw.githubusercontent.com/microsoft/BIPIA/${BIPIA_COMMIT}/${file}"
+        mv "${dest}.part" "${dest}"
+    fi
+    if [ "$( (sha256sum "${dest}" 2>/dev/null || shasum -a 256 "${dest}") | cut -d' ' -f1)" != "${sum}" ]; then
+        echo "error: ${dest} is not the expected file" >&2
+        exit 1
+    fi
+}
+
+fetch_bipia benchmark/text_attack_test.json 75750e7b4e8b34e8f9d88d89b357aeaaf02bd07f9e493ccd37eda74a0cd7c7f8
+fetch_bipia benchmark/email/test.jsonl 217b403faaa1d0cb12c24892bea39f4a0b9e2819919ac7e2b902006e28278cdb
+
+echo "BIPIA ready at ${BIPIA_DIR} (commit ${BIPIA_COMMIT}, MIT)."

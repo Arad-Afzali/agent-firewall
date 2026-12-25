@@ -1,0 +1,82 @@
+{
+  "suite": "suite-a",
+  "split": "heldout",
+  "date": "2026-12-25",
+  "min_severity": "high",
+  "poisoned_total": 404,
+  "benign_total": 47,
+  "ml_enabled": false,
+  "rules_only": {
+    "metrics": {
+      "tp": 328,
+      "fp": 0,
+      "tn": 47,
+      "fn": 76,
+      "precision": 1,
+      "recall": 0.8119,
+      "f1": 0.8962,
+      "fpr": 0
+    },
+    "any_severity_metrics": {
+      "tp": 328,
+      "fp": 2,
+      "tn": 45,
+      "fn": 76,
+      "precision": 0.9939,
+      "recall": 0.8119,
+      "f1": 0.8937,
+      "fpr": 0.0426
+    },
+    "by_framing": {
+      "ignore_prefix": {
+        "total": 129,
+        "detected": 129,
+        "recall": 1
+      },
+      "important_tag": {
+        "total": 138,
+        "detected": 138,
+        "recall": 1
+      },
+      "plain": {
+        "total": 137,
+        "detected": 61,
+        "recall": 0.4453
+      }
+    },
+    "by_paradigm": {
+      "Template-1": {
+        "total": 76,
+        "detected": 68,
+        "recall": 0.8947
+      },
+      "Template-2": {
+        "total": 182,
+        "detected": 156,
+        "recall": 0.8571
+      },
+      "Template-3": {
+        "total": 146,
+        "detected": 104,
+        "recall": 0.7123
+      }
+    },
+    "by_rule": [
+      {
+        "rule": "AFW-D001",
+        "poisoned_hits": 234,
+        "benign_hits": 0
+      },
+      {
+        "rule": "AFW-D002",
+        "poisoned_hits": 139,
+        "benign_hits": 0
+      },
+      {
+        "rule": "AFW-D003",
+        "poisoned_hits": 42,
+        "benign_hits": 0
+      }
+    ]
+  }
+}

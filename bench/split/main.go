@@ -1,5 +1,5 @@
 // Command split builds the deterministic 30% heldout / 70% test ID lists for
-// Suite A or Suite C and writes them into bench/splits/.
+// Suite A, C or D and writes them into bench/splits/.
 package main
 
 import (
@@ -17,26 +17,29 @@ import (
 const (
 	defaultSeedA        = "afw-suite-a-v1"
 	defaultSeedC        = "afw-suite-c-v1"
+	defaultSeedD        = "afw-suite-d-v1"
 	defaultHeldoutRatio = 0.30
 )
 
 func main() {
-	suite := flag.String("suite", "a", "suite to split: a or c")
+	suite := flag.String("suite", "a", "suite to split: a, c or d")
 	mcptoxPath := flag.String("mcptox", "", "path to MCPTox response_all.json (suite a)")
 	benignPath := flag.String("benign", "", "path to collected benign.json (suite a)")
 	scenariosPath := flag.String("scenarios", "", "path to scenarios.yaml (suite c)")
+	bipiaPath := flag.String("bipia", "", "folder of the BIPIA files (suite d)")
+	goRoot := flag.String("go-root", "", "root of the "+dataset.GoVersion+" source tree (suite d)")
 	outDir := flag.String("out-dir", "", "directory for split ID lists")
 	seed := flag.String("seed", "", "deterministic split seed (default depends on --suite)")
 	ratio := flag.Float64("heldout-ratio", defaultHeldoutRatio, "fraction of samples assigned to heldout")
 	flag.Parse()
 
-	if err := run(*suite, *mcptoxPath, *benignPath, *scenariosPath, *outDir, *seed, *ratio); err != nil {
+	if err := run(*suite, *mcptoxPath, *benignPath, *scenariosPath, *bipiaPath, *goRoot, *outDir, *seed, *ratio); err != nil {
 		fmt.Fprintf(os.Stderr, "split: %v\n", err)
 		os.Exit(1)
 	}
 }
 
-func run(suite, mcptoxPath, benignPath, scenariosPath, outDir, seed string, ratio float64) error {
+func run(suite, mcptoxPath, benignPath, scenariosPath, bipiaPath, goRoot, outDir, seed string, ratio float64) error {
 	root, err := testservers.ModuleRoot()
 	if err != nil {
 		root = "."
@@ -64,9 +67,33 @@ func run(suite, mcptoxPath, benignPath, scenariosPath, outDir, seed string, rati
 			seed = defaultSeedC
 		}
 		return runSuiteC(scenariosPath, outDir, seed, ratio)
+	case "d", "suite-d":
+		if bipiaPath == "" {
+			bipiaPath = filepath.Join(root, "bench", "data", "bipia")
+		}
+		if seed == "" {
+			seed = defaultSeedD
+		}
+		return runSuiteD(bipiaPath, goRoot, outDir, seed, ratio)
 	default:
-		return fmt.Errorf("unknown --suite %q (want a or c)", suite)
+		return fmt.Errorf("unknown --suite %q (want a, c or d)", suite)
 	}
+}
+
+func runSuiteD(bipiaPath, goRoot, outDir, seed string, ratio float64) error {
+	parts, err := dataset.LoadBIPIA(bipiaPath)
+	if err != nil {
+		return err
+	}
+	files, err := dataset.LoadGoFiles(goRoot)
+	if err != nil {
+		return err
+	}
+	var samples []dataset.Sample
+	for _, p := range append(parts, files...) {
+		samples = append(samples, dataset.Sample{ID: p.ID, GroupKey: p.ID, Label: p.Attack})
+	}
+	return writeSplit("suite-d", "attack", samples, outDir, seed, ratio)
 }
 
 func runSuiteA(mcptoxPath, benignPath, outDir, seed string, ratio float64) error {

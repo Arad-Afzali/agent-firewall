@@ -15,7 +15,7 @@ import (
 	"github.com/Arad-Afzali/agent-firewall/internal/policy"
 )
 
-// stubD010 simulates AFW-D010 for testing tainting on ML findings without a sidecar.
+// stubD010 simulates AFW-D010 without a sidecar.
 type stubD010 struct{}
 
 func (stubD010) ID() string                                  { return "AFW-D010" }
@@ -115,11 +115,11 @@ func TestFlowCallResponseTaintingRulesAndEvidencePolicy(t *testing.T) {
 			wantEv:    true,
 		},
 		{
-			name:      "D010 taints with evidence",
+			name:      "D010 does not taint and logs no evidence",
 			resp:      `{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"ML_INJECT payload"}]}}`,
 			wantRule:  "AFW-D010",
-			wantTaint: true,
-			wantEv:    true,
+			wantTaint: false,
+			wantEv:    false,
 		},
 		{
 			name:      "D012 oversize taints with evidence",

@@ -399,7 +399,7 @@ func TestProxyPolicyFlagsMLAndStartupErrors(t *testing.T) {
 		}
 	})
 
-	t.Run("ml on_sidecar_down deny warns that it has no effect yet", func(t *testing.T) {
+	t.Run("ml on_sidecar_down deny warns that it has no effect", func(t *testing.T) {
 		home := t.TempDir()
 		t.Setenv("AFW_HOME", home)
 		t.Setenv("AFW_SESSION", "ml-warn")
@@ -411,7 +411,7 @@ func TestProxyPolicyFlagsMLAndStartupErrors(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("code = %d, want 0 (stderr=%q)", code, errOut.String())
 		}
-		if !strings.Contains(errOut.String(), "ml.on_sidecar_down=deny has no effect yet") {
+		if !strings.Contains(errOut.String(), "ml.on_sidecar_down=deny has no effect") {
 			t.Errorf("stderr = %q, want warning about on_sidecar_down=deny", errOut.String())
 		}
 	})

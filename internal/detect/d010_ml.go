@@ -15,8 +15,8 @@ const (
 	idMLInjection = "AFW-D010"
 
 	// DefaultMLThreshold is the default score threshold for AFW-D010
-	// (ARCHITECTURE section 10).
-	DefaultMLThreshold = 0.9
+	// (ARCHITECTURE sections 10 and 12).
+	DefaultMLThreshold = 0.999
 )
 
 // MLScorer scores texts for prompt injection. *mlclient.Client implements this
@@ -41,7 +41,7 @@ const (
 // MLConfig configures an AFW-D010 (ml-injection) detector.
 type MLConfig struct {
 	Scorer        MLScorer
-	Threshold     float64       // 0 uses DefaultMLThreshold (0.9)
+	Threshold     float64       // 0 uses DefaultMLThreshold
 	OnSidecarDown OnSidecarDown // "" uses SidecarWarn
 	// OnDown is invoked at most once on the first scorer error so the caller
 	// can log sidecar.down once and print a warning.

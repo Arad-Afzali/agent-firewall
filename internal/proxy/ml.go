@@ -21,7 +21,7 @@ type MLConfig struct {
 	Server        string
 	Session       string // audit session id; empty uses the process id
 	Client        detect.MLScorer
-	Threshold     float64              // 0 uses detect.DefaultMLThreshold (0.9)
+	Threshold     float64              // 0 uses detect.DefaultMLThreshold
 	OnSidecarDown detect.OnSidecarDown // "" uses detect.SidecarWarn
 	Audit         *audit.Logger        // nil discards
 	Stderr        io.Writer            // warnings; nil discards

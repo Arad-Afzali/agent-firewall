@@ -204,7 +204,7 @@ func (f *FlowInspector) recordOutputFindings(
 			continue
 		}
 		seen[hit.Rule] = true
-		taints := isTaintingRule(hit.Rule)
+		taints := detect.TaintsSession(hit.Rule)
 		field, _, _ := strings.Cut(hit.Field, ".")
 		ev := ""
 		if taints {
@@ -233,16 +233,6 @@ func (f *FlowInspector) recordOutputFindings(
 		tracker.mark(ctx, flow.SourceUntrusted, ruleUndecodable)
 	}
 	return taintRules
-}
-
-// isTaintingRule reports whether rule marks the session as tainted. AFW-D012
-// is included so an output too big to inspect fully does not count as clean.
-func isTaintingRule(rule string) bool {
-	switch rule {
-	case "AFW-D001", "AFW-D002", "AFW-D004", "AFW-D010", "AFW-D012":
-		return true
-	}
-	return false
 }
 
 // markTracker applies session marks for one tools/call response, logging

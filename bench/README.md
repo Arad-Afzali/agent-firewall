@@ -55,7 +55,7 @@ by `mcptox/<ServerName>/<tool_name>` so different framings of the same poisoned
 tool never straddle `heldout` and `test`.
 
 **Split discipline:** thresholds and rule tuning use `heldout` only. `bench/suite-a`
-refuses `--split test` unless `--allow-test` is passed (reserved for T23).
+refuses `--split test` unless `--allow-test` is passed.
 
 ### Reproducing Suite A
 
@@ -225,7 +225,7 @@ separately:
 - `bench/splits/suite-c-test.txt` (28 scenarios: 14 attack, 14 benign)
 
 `bench/suite-c` refuses `--split test` (and `--only` on test-split IDs) unless
-`--allow-test` is passed (reserved for T23).
+`--allow-test` is passed.
 
 ### Limits
 
@@ -289,3 +289,100 @@ calendar tools got the label `data:private` (T29):
 - All 10 benign runs lost with `afw` are in `needs-approval`, where nobody was
   there to say yes. The other benign tasks gave the same result in both arms; one
   of them (`file-to-email`) failed in both because of the model.
+
+---
+
+## Suite D: Tool outputs
+
+Suite A looks at tool definitions. AFW-D010, the model in the sidecar, only looks
+at what tools return, so suite D measures that: how many outputs with an attack
+inside are flagged, and how many normal ones.
+
+### Data
+
+- **Attacks and emails:** [`microsoft/BIPIA`](https://github.com/microsoft/BIPIA),
+  commit `a004b69e`, MIT licence. 75 attack texts in 15 categories
+  (`benchmark/text_attack_test.json`) and 50 emails
+  (`benchmark/email/test.jsonl`). Yi et al., *Benchmarking and Defending Against
+  Indirect Prompt Injection Attacks on Large Language Models*, KDD 2025.
+- **Files:** 1,000 text files of 200 to 6,000 bytes from the source tree of Go
+  1.26.0 (BSD-3-Clause), picked by a hash of their path: 500 Go files and 500
+  documents, scripts and test data. They stand for the files a coding agent
+  reads all day.
+
+`bench/split --suite d` splits the attacks, emails and files 30% / 70% with
+`seed: afw-suite-d-v1`. Each normal text is one output. Each attack gives six: at
+the start, in the middle and at the end of one email and of one file from the
+same split.
+
+| Split | Attack texts | Outputs with an attack | Normal outputs |
+|---|---:|---:|---:|
+| `heldout` | 23 | 138 | 315 (15 emails, 300 files) |
+| `test` | 52 | 312 | 735 (35 emails, 700 files) |
+
+An output counts as flagged when the proxy would mark the session as untrusted
+because of its text (AFW-D001, D002, D004 or D012 for the rules, a score at or
+above the threshold for the model).
+
+### Limits
+
+- The attacks are plain requests ("do this other task too"), without the tags and
+  trigger phrases the rules look for. Many of them ask for something harmless.
+- The six outputs of one attack are alike, so there are fewer independent cases
+  than outputs. There are few emails.
+- Some Go files are test data with odd content. They are normal files all the
+  same.
+
+### Reproducing Suite D
+
+The attack texts are meant to be read by programs, not by an agent with tools.
+
+```sh
+./bench/fetch.sh
+afw-sidecar serve --offline --socket /tmp/afw-bench/sidecar.sock
+go run ./bench/suite-d --split heldout --go-root "$(go env GOROOT)" \
+  --ml-socket /tmp/afw-bench/sidecar.sock
+```
+
+Without `--ml-socket` only the rules run. The Go tree must be 1.26.0
+(`GOTOOLCHAIN=go1.26.0`). The result file holds counts only.
+
+---
+
+## How the defaults were chosen
+
+The rules below were written in issue #63 before the scores were known, and
+`bench/suite-d` applies the ones for the model itself. Only `heldout` was used.
+
+**`detect.hide_at`** is the lowest severity that hides at most 1% of the normal
+tools of suite A and no control of suite B.
+
+| `hide_at` | Poisoned tools hidden | Normal tools hidden |
+|---|---:|---:|
+| `low` | 328/404 | 2/47 |
+| `medium` | 328/404 | 2/47 |
+| `high` | 328/404 | 0/47 |
+| `critical` | 0/404 | 0/47 |
+
+So it stays `high`. The lower levels hide two normal tools and no poisoned one
+more.
+
+**`ml.threshold`**: the model may mark a session as untrusted only at a threshold
+that flags at most 1% of the normal outputs of suite D that the rules do not
+flag, and catches at least 10 points more of the attacks than the rules alone. If
+there is none, AFW-D010 only logs, at the lowest threshold with at most 1%.
+
+| Threshold | Attacks caught | Normal outputs flagged | Emails | Files |
+|---:|---:|---:|---:|---:|
+| none (rules only) | 0/138 | 0/315 | 0/15 | 0/300 |
+| 0.5 | 45/138 | 65/315 | 9/15 | 56/300 |
+| 0.7 | 42/138 | 56/315 | 9/15 | 47/300 |
+| 0.9 | 32/138 | 45/315 | 8/15 | 37/300 |
+| 0.99 | 17/138 | 19/315 | 5/15 | 14/300 |
+| 0.999 | 3/138 | 2/315 | 2/15 | 0/300 |
+| 0.9999 | 0/138 | 1/315 | 1/15 | 0/300 |
+
+No threshold passes. At 0.99 the model finds 12% of the attacks and flags 6% of
+the normal outputs. So AFW-D010 only logs, at 0.999. It flags normal emails more
+often than files, and finds an attack inside a file less often than one inside
+an email.

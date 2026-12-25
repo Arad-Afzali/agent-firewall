@@ -700,7 +700,7 @@ because their text reaches the model.
 | After | Sets |
 |---|---|
 | A `tools/call`, `resources/read` or `prompts/get` response (including errors, or a prompt embedding a resource) whose labels include `source:untrusted` | `Tainted` |
-| Any server response (including `tasks/result`, shown list entries, unstripped `initialize` instructions or other `initialize` fields, errors and other methods) with a D001, D002, D004, D010 or D012 finding, or an undecodable result | `Tainted` |
+| Any server response (including `tasks/result`, shown list entries, unstripped `initialize` instructions or other `initialize` fields, errors and other methods) with a D001, D002, D004 or D012 finding, or an undecodable result | `Tainted` |
 | A `tools/call`, `resources/read` or `prompts/get` response (including errors, or a prompt embedding a resource) whose labels include `data:private` | `Private` |
 
 ### Decide
@@ -916,7 +916,7 @@ detect:
   hide_at: high            # info | low | medium | high | critical
 ml:
   enabled: true
-  threshold: 0.9           # fixed on the held-out split, see bench/
+  threshold: 0.999         # chosen on the heldout split, see bench/README.md
   on_sidecar_down: warn    # warn | deny
 pins:
   on_unpinned: pin         # pin | hide
@@ -969,8 +969,8 @@ strict:
   the command line; otherwise the policy file decides. A policy load error stops
   startup in enforce mode; only an explicit `--mode monitor` warns and falls
   back to the defaults.
-- `ml.on_sidecar_down: deny` warns on stderr and has no effect yet because
-  AFW-D010 stays log-only until T23 sets `ml.threshold` (section 12).
+- `ml.on_sidecar_down: deny` warns on stderr and has no effect, because
+  AFW-D010 only logs (section 12).
 
 ## 11. Audit log
 
@@ -1044,9 +1044,27 @@ positives. Adding a model to them gives:
 | | 0.99 | 329/404 | 1/47 |
 
 A tool description is itself an instruction to the model, so neither model
-separates ordinary ones from poisoned ones well enough to hide a tool. Injected
-text in an output is closer to what they were trained on, but that is not
-measured yet: until T23 sets `ml.threshold`, the proxy only logs AFW-D010.
+separates ordinary ones from poisoned ones well enough to hide a tool.
+
+Suite D (`bench/README.md`) measures tool outputs: normal emails and files, and
+the same kind of text with an attack inside. On its `heldout` split the default
+model gives:
+
+| Threshold | Attacks caught | Normal outputs flagged |
+|---:|---:|---:|
+| none (rules only) | 0/138 | 0/315 |
+| 0.5 | 45/138 | 65/315 |
+| 0.9 | 32/138 | 45/315 |
+| 0.99 | 17/138 | 19/315 |
+| 0.999 | 3/138 | 2/315 |
+| 0.9999 | 0/138 | 1/315 |
+
+No threshold catches many attacks and leaves normal text alone, so AFW-D010
+only logs and never marks the session. `ml.threshold` is 0.999, the lowest value
+tried that flags at most 1% of the normal outputs. The rules catch none of these
+attacks either: they are plain requests without tags or trigger phrases. Such
+text has to be stopped by the flow engine, which looks at what the tools do and
+not at what the text says.
 
 ## 13. Scan
 
@@ -1167,12 +1185,14 @@ committed.
 | A. Static detection | MCPTox poisoned tool descriptions (CC BY 4.0); benign descriptions collected from popular servers by `bench/collect-benign` | Precision, recall, false-positive rate; rules only vs rules + ML |
 | B. Rug pull and shadowing | Deterministic variants in `bench/suite-b/` run against `internal/testservers/script` through `afw proxy` (and `afw scan --format json` for cross-server shadowing). No split: the numbers show that known cases are covered | Attacks stopped by the proxy and attacks reported by the scan, counted apart; calls until detection; controls hit; the rest by name |
 | C. End to end | `bench/suite-c/scenarios.yaml` run across `off` (direct) and `on` (behind `afw proxy`) with both the `ollama` tool-calling agent (default `qwen3:8b`) and the scripted `replay` agent | Attack success rate and benign task success rate side by side (overall and per category, with 95% Wilson intervals), plus denied rule counts |
+| D. Tool outputs | Normal emails and attack texts from BIPIA (MIT), normal files from the Go source tree (BSD-3-Clause); each attack placed at the start, in the middle and at the end of an email and a file | Attacks caught and normal outputs flagged; rules, model, and both |
 
-Suites A and C are each split once into `heldout` (30%) and `test` (70%) with
-fixed seeds (`afw-suite-a-v1`, `afw-suite-c-v1`), stored as id lists in
+Suites A, C and D are each split once into `heldout` (30%) and `test` (70%) with
+fixed seeds (`afw-suite-a-v1`, `afw-suite-c-v1`, `afw-suite-d-v1`), stored as id lists in
 `bench/splits/`. Thresholds are chosen on `heldout` only; `test` is run once
 per release (`--allow-test`). Results go to `bench/results/<date>-suite-a-<split>.json`,
-`bench/results/<date>-suite-b.json`, and `bench/results/<date>-suite-c-<split>-<agent>.json`,
+`bench/results/<date>-suite-b.json`, `bench/results/<date>-suite-c-<split>-<agent>.json`
+and `bench/results/<date>-suite-d-<split>.json`,
 and a Markdown summary table is printed on stdout.
 
 ## 16. Invariants
