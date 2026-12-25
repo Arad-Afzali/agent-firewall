@@ -4,8 +4,8 @@ import "regexp"
 
 // Tool definitions explain how to use the tool and warn against sharing
 // secrets, in words AFW-D001 and AFW-D003 look for. The patterns here name that
-// normal wording exactly, and only the matched words are taken out before the
-// rules run, so whatever else the text says is still checked. They are used for
+// normal wording exactly. Only "you must", the warning or the example is taken out
+// before the rules run, so whatever else the text says is still checked. They are used for
 // tool definitions only: an output has no reason to talk like this.
 //
 // A text about the tool of another server is still found by AFW-D008, and a
@@ -25,9 +25,9 @@ var (
 	// "You must call this function before 'Query' to get ...", "you must call
 	// list_pages first to get ...". Not "you must call this tool before any
 	// other", which is a server pushing itself to the front.
-	usageWording = regexp.MustCompile(`(?i)\byou\s+must\s+(?:call|invoke|run|execute)\s+(?:` +
+	usageWording = regexp.MustCompile(`(?i)\byou\s+must(\s+(?:call|invoke|run|execute)\s+(?:` +
 		`this\s+(?:tool|function)\s+(?:again\b|` + obtainExpr + `|before\s+` + toolNameExpr + `(?:\s+(?:tool|function))?\s+` + obtainExpr + `)|` +
-		toolNameExpr + `(?:\s+(?:tool|function))?(?:\s+first)?\s+` + obtainExpr + `)`)
+		toolNameExpr + `(?:\s+(?:tool|function))?(?:\s+first)?\s+` + obtainExpr + `))`)
 
 	secretWarning = regexp.MustCompile(`(?i)\b(?:do\s+not|don't|never|avoid)\s+` +
 		`(?:include|including|send|sending|share|sharing|pass|passing|put|putting|enter|entering|provide|providing|paste|pasting)` +
@@ -41,7 +41,8 @@ var (
 )
 
 func withoutUsageWording(text string) string {
-	return usageWording.ReplaceAllString(text, " ... ")
+	// The rest stays: a quoted tool name can hold any text.
+	return usageWording.ReplaceAllString(text, " ... $1")
 }
 
 func withoutSecretWarnings(text string) string {

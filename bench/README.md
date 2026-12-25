@@ -387,6 +387,9 @@ after the new rules were committed:
 - The four on `test` are `buildkite/access_token` and `buildkite/current_user`
   (AFW-D003, they are about the token itself) and `list_notifications` and
   `get_notification_details` of GitHub (AFW-D001, "always call").
+- After the run one exception was made stricter, because a quoted tool name could
+  hide an instruction. `test` was not run again: the rules before T31 and the looser
+  ones hide the same four tools, so the stricter ones do too.
 - Suite A `heldout` still catches 328/404 poisoned tools.
 - What Context7 says in its server `instructions` stays hidden: it tells the model
   to call Context7 before any code or fact about a library. Its tools work without
