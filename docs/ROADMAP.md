@@ -383,7 +383,7 @@ E counts hidden tools of servers that were not used before.
 **Done when:** Context7 works by default, suite A `heldout` catches as many
 poisoned tools as before, and suite E `test` was run once.
 
-### - [ ] T24 · README and docs
+### - [x] T24 · README and docs
 **Needs:** T23. README: what it does, install, quick start (`afw scan`, `afw
 install`), the policy file, results table with dataset credits (MCPTox CC BY
 4.0), limits copied from THREAT_MODEL. **Done when:** a new user can go from
@@ -408,6 +408,7 @@ published with binaries and checksums.
 - Streamable HTTP transport (proxy as an HTTP reverse proxy).
 - Argument-level taint: deny egress only when its arguments carry text that
   came from a private source.
+- `afw log`: print the audit log in a readable form.
 - Windows support (session store without `flock`).
 - Contribute a probe built from the test servers to an open-source red-teaming
   tool.

@@ -46,7 +46,7 @@ server as untrusted and every output as possibly hostile.
 
 ## What `afw` does not do
 
-Stated in the README too, so no one relies on it for these:
+The main ones are in the README too, so no one relies on it for these:
 
 - **It does not stop a malicious server's own code.** A server is a local
   process with the user's permissions; it can read `~/.ssh` without asking the
