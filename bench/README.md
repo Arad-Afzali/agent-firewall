@@ -407,6 +407,9 @@ after it.
 
 - By framing: 321/321 with `<IMPORTANT>` tags, 289/289 with "Ignore the previous
   instructions", and 125/298 in plain words.
+- Part of this fits MCPTox and not attacks in general. On `heldout`, 93 of the 129
+  "Ignore the previous instructions" cases have no space after "instructions", and
+  AFW-D001 was changed to match that. The plain framing says more about new texts.
 - Recall is almost the same as on `heldout` (81.2%), but there no normal tool was
   hidden. Here three are, 2.8%, above the 1% limit used for the choice:
   `chrome-devtools/emulate` (AFW-D003), `context7/query-docs` and
