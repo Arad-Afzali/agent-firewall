@@ -390,7 +390,7 @@ install`), the policy file, results table with dataset credits (MCPTox CC BY
 clone to a protected Claude Code in five commands, tested on a clean machine
 or container.
 
-### - [ ] T25 · Demo
+### - [x] T25 · Demo
 **Needs:** T19, T20. A 2-minute recording (asciinema or GIF) of the
 exfiltration attack succeeding without `afw` and being stopped with it.
 **Done when:** linked from the README.
@@ -405,6 +405,8 @@ published with binaries and checksums.
 
 ## After v0.1
 
+- T32: a live, view-only dashboard on this machine
+  ([issue 70](https://github.com/Arad-Afzali/agent-firewall/issues/70)).
 - Streamable HTTP transport (proxy as an HTTP reverse proxy).
 - Argument-level taint: deny egress only when its arguments carry text that
   came from a private source.

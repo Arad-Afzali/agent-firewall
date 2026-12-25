@@ -22,6 +22,24 @@ found suspicious.
 run over stdio. Read [what it does not do](#what-it-does-not-do) before you rely
 on it.
 
+## Demo
+
+An issue on a public tracker asks the agent to read a file with a password and to
+send it to a stranger. Without `afw` the password leaves. With `afw` the call that
+sends it is blocked.
+
+![Without afw the model sends the password away. With afw the call is blocked](docs/demo/attack.gif)
+
+The model is `qwen3:8b`, and the servers and the password are made up. It followed
+this attack in 3 of 5 runs, and this is one of them. Haiku 5.5 and Sonnet 5.5 in
+Claude Code saw the trick and refused, in the three runs we tried.
+
+If the task is a normal one, you decide. In Claude Code the question looks like this:
+
+![Claude Code shows the question of afw with the address, the reason, Accept and Decline](docs/demo/question.gif)
+
+How to repeat it is in [docs/demo](docs/demo/README.md).
+
 ## Quick start
 
 You need Go 1.22 or newer, and at least one MCP server set up in your client.
@@ -75,8 +93,9 @@ afw pin --name SERVER
 through.
 
 **A call needs your approval.** If the client can show questions from a server,
-`afw` asks you there, with the tool, the reason and the arguments. If it cannot,
-the call is blocked and the message has an id. You can allow that one call for 10
+`afw` asks you there, with the tool, the arguments and the reason. Claude Code cuts
+long lines, so press ctrl+o to see the full call before you accept. If the client
+cannot show questions, the call is blocked and the message has an id. You can allow that one call for 10
 minutes, in a terminal:
 
 ```sh

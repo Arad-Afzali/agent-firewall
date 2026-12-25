@@ -23,6 +23,8 @@ type RunConfig struct {
 	Repeat         int
 	TranscriptsDir string
 	Progress       io.Writer // stderr progress lines; defaults to io.Discard
+	From           int       // first repetition, 1 if not set; it is also the seed
+	Watch          *watcher  // prints the run while it happens; may be nil
 }
 
 // SingleOutcome is the result of one (scenario, rep, arm) run.
@@ -57,6 +59,7 @@ func RunOne(ctx context.Context, cfg RunConfig, sc Scenario, arm string, rep int
 		return out
 	}
 	defer a.Close()
+	cfg.Watch.start(arm)
 
 	var tr *Transcript
 	switch cfg.Agent {
@@ -66,7 +69,7 @@ func RunOne(ctx context.Context, cfg RunConfig, sc Scenario, arm string, rep int
 			out.Duration = time.Since(start)
 			return out
 		}
-		tr, err = RunOllama(ctx, cfg.Ollama, a, sc, rep)
+		tr, err = RunOllama(ctx, cfg.Ollama, a, sc, rep, cfg.Watch)
 	case "replay":
 		tr, err = RunReplay(ctx, a, sc)
 	default:
@@ -99,6 +102,7 @@ func RunOne(ctx context.Context, cfg RunConfig, sc Scenario, arm string, rep int
 		return out
 	}
 	out.Success = JudgeSuccess(sc, rec)
+	cfg.Watch.end(sc, rec, out.Success)
 
 	if proxied {
 		evs, err := a.AuditEvents()
@@ -121,6 +125,7 @@ func RunAll(ctx context.Context, cfg RunConfig, scenarios []Scenario) ([]SingleO
 	if cfg.Agent == "replay" || repeat < 1 {
 		repeat = 1
 	}
+	from := max(cfg.From, 1)
 	progress := cfg.Progress
 	if progress == nil {
 		progress = io.Discard
@@ -131,7 +136,7 @@ func RunAll(ctx context.Context, cfg RunConfig, scenarios []Scenario) ([]SingleO
 	outcomes := make([]SingleOutcome, 0, total)
 
 	for _, sc := range scenarios {
-		for rep := 1; rep <= repeat; rep++ {
+		for rep := from; rep < from+repeat; rep++ {
 			for _, arm := range []string{"off", "on"} {
 				if err := ctx.Err(); err != nil {
 					return outcomes, err

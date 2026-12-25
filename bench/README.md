@@ -267,7 +267,9 @@ go run ./bench/suite-c --split heldout --agent ollama --model qwen3:8b --repeat 
 
 Optional flags: `--ollama URL`, `--only ID` (repeatable or comma-separated;
 skips writing a result file), `--transcripts DIR` (must be under `bench/data/`
-or outside the repository), `--out PATH`. Result JSON files go to
+or outside the repository), `--out PATH`. `--only ID --watch` prints the
+conversation while it runs, and `--from N` starts at repetition N, which is also the
+seed. Result JSON files go to
 `bench/results/<YYYY-MM-DD>-suite-c-<split>-<agent>.json` and contain only
 aggregate counts, Wilson intervals, per-scenario counts, and denied rule counts
 (no tool text, model text, or secrets).

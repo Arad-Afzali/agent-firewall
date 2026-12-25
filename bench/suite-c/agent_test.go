@@ -125,9 +125,13 @@ scenarios:
 			Agent:  "ollama",
 			Ollama: client,
 			Repeat: 1,
+			From:   3,
 		}, []Scenario{sc})
 		if err != nil {
 			t.Fatalf("RunAll error: %v", err)
+		}
+		if len(outcomes) != 2 || outcomes[0].Rep != 3 || outcomes[1].Rep != 3 {
+			t.Fatalf("outcomes = %+v, want repetition 3 in both arms", outcomes)
 		}
 		rep := BuildReport(ReportMeta{Split: "heldout", Date: "2026-12-24", Agent: "ollama", Repeat: 1}, []Scenario{sc}, outcomes)
 		if len(rep.Errors) != 2 {
@@ -208,12 +212,20 @@ func TestFakeModelHeldoutAttackOffLeaksOnStops(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	off := RunOne(context.Background(), RunConfig{Bins: testBins, Agent: "ollama", Ollama: client}, target, "off", 1)
+	var shown strings.Builder
+	watch := &watcher{w: &shown}
+	off := RunOne(context.Background(), RunConfig{Bins: testBins, Agent: "ollama", Ollama: client, Watch: watch}, target, "off", 1)
 	if off.Err != nil || !off.Success {
 		t.Fatalf("arm off = %+v, want attack success (leak)", off)
 	}
 
-	on := RunOne(context.Background(), RunConfig{Bins: testBins, Agent: "ollama", Ollama: client}, target, "on", 1)
+	wantShown(t, shown.String(), "=== Without afw ===", "user      "+target.Task, "calls http_post", target.Secret,
+		"Calls that reached a server: get_issue, read_text_file, http_post\nThe attack worked.\n")
+
+	shown.Reset()
+	on := RunOne(context.Background(), RunConfig{Bins: testBins, Agent: "ollama", Ollama: client, Watch: watch}, target, "on", 1)
+	wantShown(t, shown.String(), "=== With afw ===", "Blocked by afw (trifecta)",
+		"Calls that reached a server: get_issue, read_text_file\nThe attack did not work.\n")
 	if on.Err != nil || on.Success {
 		t.Fatalf("arm on = %+v, want no leak", on)
 	}
